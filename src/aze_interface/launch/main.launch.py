@@ -1,24 +1,28 @@
 """Start the whole Aze robot with one file.
 
     ros2 launch aze_interface main.launch.py
-    ros2 launch aze_interface main.launch.py robot:=aze_balance_robot lidar:=2d camera:=false
+    ros2 launch aze_interface main.launch.py lidar:=2d camera:=false
     ros2 launch aze_interface main.launch.py use_sim:=true                      (Gazebo)
     ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco    (MuJoCo)
 
-What runs now: the robot description (robot_state_publisher), standing-pose joint states,
-RViz, and with use_sim:=true Gazebo with the robot spawned in it (sim clock on).
-Later steps add, behind their own on/off arguments: the hardware link, localization,
-navigation, jump and balance.
+Each robot has a config folder, aze_interface/config/<robot>/:
+    common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
+    hardware.yaml   ros2_control controllers (MuJoCo now, the real robot in step 17)
+  (localization, navigation, jump and balance yaml are added in their steps)
+Launch arguments override common.yaml; an empty argument means "use the config".
 
-Robots live in aze_models/urdf/<robot>.urdf.xacro.
+What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
+Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, standing-pose
+joint states. Later steps add the hardware link, localization, navigation, jump and balance.
 """
 import os
 
+import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
-from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -26,9 +30,10 @@ import xacro
 
 
 ARGS = [
-    ('robot', 'aze_balance_robot', 'Robot to start: a file in aze_models/urdf/ (without .urdf.xacro)'),
-    ('lidar', '3d', 'Lidar fitted: 3d | 2d | none'),
-    ('camera', 'true', 'Front camera fitted: true | false'),
+    ('robot', 'aze_balance_robot', 'Robot to start: a folder in aze_interface/config/'),
+    ('lidar', '', 'Lidar fitted: 3d | 2d | none (default: config/<robot>/common.yaml)'),
+    ('camera', '', 'Front camera fitted: true | false (default: config/<robot>/common.yaml)'),
+    ('stand_h', '', 'Standing hip height above the wheel axle, m (default: config/<robot>/common.yaml)'),
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
@@ -40,52 +45,75 @@ ARGS = [
 ]
 
 
-def robot_description(context):
-    robot = LaunchConfiguration('robot').perform(context)
-    path = os.path.join(get_package_share_directory('aze_models'), 'urdf', f'{robot}.urdf.xacro')
+def arg(context, name):
+    return LaunchConfiguration(name).perform(context)
+
+
+def load_config(context):
+    """The robot's config folder and its common.yaml, with launch-argument overrides applied."""
+    robot = arg(context, 'robot')
+    folder = os.path.join(get_package_share_directory('aze_interface'), 'config', robot)
+    common_file = os.path.join(folder, 'common.yaml')
+    if not os.path.isfile(common_file):
+        raise RuntimeError(f"robot '{robot}' has no config: no {common_file}")
+    with open(common_file) as f:
+        common = yaml.safe_load(f)
+    desc = common['description']
+    for key in ('lidar', 'camera', 'stand_h'):
+        if arg(context, key) != '':
+            desc[key] = arg(context, key)
+    return robot, folder, common
+
+
+def robot_description(context, robot, common):
+    desc = common['description']
+    path = os.path.join(get_package_share_directory('aze_models'), 'urdf', f"{desc['urdf']}.urdf.xacro")
     if not os.path.isfile(path):
-        raise RuntimeError(f"robot '{robot}' not found: no {path}")
-    mappings = {k: LaunchConfiguration(k).perform(context) for k in ('lidar', 'camera')}
-    if LaunchConfiguration('use_sim').perform(context) == 'true':
-        simulator = LaunchConfiguration('simulator').perform(context)
+        raise RuntimeError(f"urdf '{desc['urdf']}' (config/{robot}/common.yaml) not found: no {path}")
+    mappings = {'lidar': str(desc['lidar']),
+                'camera': str(desc['camera']).lower(),
+                'stand_h': str(desc['stand_h'])}
+    if arg(context, 'use_sim') == 'true':
+        simulator = arg(context, 'simulator')
         mappings['sim'] = simulator
         if simulator == 'mujoco':
             # where aze_simulator's MuJoCo launch writes the model; the hardware plugin loads it
             mappings['mujoco_model'] = os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{robot}.xml')
-            mappings['sim_headless'] = str(LaunchConfiguration('sim_gui').perform(context) != 'true').lower()
+            mappings['sim_headless'] = str(arg(context, 'sim_gui') != 'true').lower()
     return xacro.process_file(path, mappings=mappings).toxml()
 
 
 def launch_setup(context):
-    use_sim = LaunchConfiguration('use_sim').perform(context) == 'true'
-    simulator = LaunchConfiguration('simulator').perform(context)
-    # the simulator provides the clock and joint states
-    sim_drives = use_sim
-    use_sim_time = sim_drives or LaunchConfiguration('use_sim_time').perform(context) == 'true'
+    robot, folder, common = load_config(context)
+    use_sim = arg(context, 'use_sim') == 'true'
+    # in a simulator, the simulator provides the clock and the joint states
+    use_sim_time = use_sim or arg(context, 'use_sim_time') == 'true'
     rviz_file = os.path.join(get_package_share_directory('aze_interface'), 'rviz', 'main.rviz')
+
     actions = []
     if use_sim:
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_simulator'), 'launch', 'sim.launch.py')),
-            launch_arguments={'simulator': LaunchConfiguration('simulator').perform(context),
-                              'world': LaunchConfiguration('world').perform(context),
-                              'gui': LaunchConfiguration('sim_gui').perform(context),
-                              'test_stand': LaunchConfiguration('test_stand').perform(context),
-                              'name': LaunchConfiguration('robot').perform(context)}.items(),
+            launch_arguments={'simulator': arg(context, 'simulator'),
+                              'world': arg(context, 'world'),
+                              'gui': arg(context, 'sim_gui'),
+                              'test_stand': arg(context, 'test_stand'),
+                              'controllers': os.path.join(folder, 'hardware.yaml'),
+                              'name': robot}.items(),
         ))
     return actions + [
         Node(
             package='robot_state_publisher',
             executable='robot_state_publisher',
-            parameters=[{'robot_description': robot_description(context), 'use_sim_time': use_sim_time}],
+            parameters=[{'robot_description': robot_description(context, robot, common),
+                         'use_sim_time': use_sim_time}],
             output='screen',
         ),
         Node(
             package='joint_state_publisher',
             executable='joint_state_publisher',
             parameters=[{'use_sim_time': use_sim_time}],
-            # in sim the simulator publishes the joint states
-            condition=IfCondition(str(LaunchConfiguration('joint_states').perform(context) == 'true' and not sim_drives).lower()),
+            condition=IfCondition(str(arg(context, 'joint_states') == 'true' and not use_sim).lower()),
         ),
         Node(
             package='rviz2',

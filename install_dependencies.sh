@@ -30,6 +30,7 @@ APT_PACKAGES=(
   ros-jazzy-launch
   ros-jazzy-launch-ros
   ros-jazzy-ament-index-python
+  python3-yaml
   # aze_models / aze_interface: description + viewing
   ros-jazzy-xacro
   ros-jazzy-robot-state-publisher

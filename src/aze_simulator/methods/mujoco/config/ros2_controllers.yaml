@@ -1,4 +1,5 @@
-# Controllers for wheeled_biped in MuJoCo (the real robot will use the same set, step 17).
+# Default controllers for wheeled_biped in MuJoCo, used when no robot config is given.
+# Robots override this with aze_interface/config/<robot>/hardware.yaml.
 # Interfaces: aze_models/base/wheeled_biped/urdf/wheeled_biped.ros2_control.xacro
 controller_manager:
   ros__parameters:

@@ -32,8 +32,10 @@ def model_path(name):
 
 def launch_setup(context):
     name = LaunchConfiguration('name').perform(context)
-    config = os.path.join(get_package_share_directory('aze_simulator'),
-                          'methods', 'mujoco', 'config', 'ros2_controllers.yaml')
+    # the robot's controllers (aze_interface/config/<robot>/hardware.yaml, passed by main.launch.py),
+    # or this package's default set
+    config = LaunchConfiguration('controllers').perform(context) or os.path.join(
+        get_package_share_directory('aze_simulator'), 'methods', 'mujoco', 'config', 'ros2_controllers.yaml')
 
     build_model = Node(package='aze_simulator', executable='mujoco_model.py',
                        arguments=['--out', model_path(name), '--name', name]
@@ -55,6 +57,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='true', description='Open the MuJoCo viewer'),
         DeclareLaunchArgument('name', default_value='aze_robot', description='Model name'),
+        DeclareLaunchArgument('controllers', default_value='',
+                              description='ros2_control controllers yaml (default: methods/mujoco/config/ros2_controllers.yaml)'),
         DeclareLaunchArgument('test_stand', default_value='false',
                               description='Body fixed in the air, wheels free (bench test of the legs)'),
         # accepted so sim.launch.py can pass the same arguments to every method; not used here
