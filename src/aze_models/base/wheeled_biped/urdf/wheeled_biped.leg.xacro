@@ -1,0 +1,181 @@
+<?xml version="1.0"?>
+<!--
+  One wheeled_biped leg: a five-bar driven by the two hip motors on that side.
+
+  URDF must be a tree, so the five-bar is split into two open chains:
+    rear chain:  rear hip motor  -> rear thigh  -> rear knee  -> rear shin  -> wheel
+    front chain: front hip motor -> front thigh -> front knee -> front shin  (free end)
+  The front shin's free end sits exactly on the wheel axis when the joint angles
+  are consistent. The loop is closed later: in Gazebo by a closing joint, on the
+  real robot by the motor angles themselves.
+
+  All joint angles are 0 in the standing pose (hip axis stand_h above the wheel axle,
+  wheel straight under the body). The pose is computed here from stand_h.
+
+  Plane stack along y (outward from the centre, m), from the v2 design:
+    thighs 0.091-0.097 | front shin 0.098-0.104 | rear shin 0.105-0.111
+    wheel motor 0.111-0.1337 | tyre 0.114-0.144
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="wheeled_biped_leg" params="prefix side sy hip_x stand_h">
+
+    <!-- ===== Geometry ===== -->
+    <xacro:property name="L1"        value="0.090"/>   <!-- thigh, pin to pin -->
+    <xacro:property name="L2"        value="0.150"/>   <!-- shin, pin to pin -->
+    <xacro:property name="link_t"    value="0.006"/>   <!-- PA12 link thickness -->
+    <xacro:property name="thigh_w"   value="0.016"/>
+    <xacro:property name="shin_w"    value="0.014"/>
+    <xacro:property name="wheel_r"   value="0.050"/>
+    <xacro:property name="wheel_w"   value="0.030"/>
+    <xacro:property name="y_thigh"   value="0.094"/>   <!-- plane centres -->
+    <xacro:property name="y_fshin"   value="0.101"/>
+    <xacro:property name="y_rshin"   value="0.108"/>
+    <xacro:property name="y_wheel"   value="0.129"/>
+
+    <!-- ===== Masses ===== -->
+    <xacro:property name="m_thigh"   value="0.030"/>
+    <xacro:property name="m_shin"    value="0.030"/>
+    <xacro:property name="m_wmotor"  value="0.070"/>   <!-- GM4108H stator part, rides on the rear shin -->
+    <xacro:property name="m_wheel"   value="0.155"/>   <!-- rotor 55 g + rim/tyre 100 g -->
+
+    <!-- ===== Standing pose (5-bar IK, knees bend outward) =====
+         In the x-z plane; angles from +x toward +z. A link pointing at angle a needs pitch -a. -->
+    <xacro:property name="d"         value="${sqrt(hip_x*hip_x + stand_h*stand_h)}"/>
+    <xacro:property name="beta"      value="${acos((L1*L1 + d*d - L2*L2) / (2*L1*d))}"/>
+    <!-- front: motor at +hip_x, foot at (0,-h) -->
+    <xacro:property name="af"        value="${atan2(-stand_h, -hip_x) + beta}"/>
+    <xacro:property name="kfx"       value="${hip_x + L1*cos(af)}"/>
+    <xacro:property name="kfz"       value="${L1*sin(af)}"/>
+    <xacro:property name="sf"        value="${atan2(-stand_h - kfz, -kfx)}"/>
+    <!-- rear: motor at -hip_x -->
+    <xacro:property name="ar"        value="${atan2(-stand_h, hip_x) - beta}"/>
+    <xacro:property name="krx"       value="${-hip_x + L1*cos(ar)}"/>
+    <xacro:property name="krz"       value="${L1*sin(ar)}"/>
+    <xacro:property name="sr"        value="${atan2(-stand_h - krz, -krx)}"/>
+
+    <!-- ===== Helpers ===== -->
+    <!-- a flat link lying along its local +x from 0 to len, with round eyes at both ends -->
+    <xacro:macro name="flat_link" params="name length w mass material">
+      <link name="${name}">
+        <visual>
+          <origin xyz="${length/2} 0 0"/>
+          <geometry><box size="${length} ${link_t} ${w}"/></geometry>
+          <material name="${material}"/>
+        </visual>
+        <visual>
+          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${w/2 + 0.003}" length="${link_t}"/></geometry>
+          <material name="${material}"/>
+        </visual>
+        <visual>
+          <origin xyz="${length} 0 0" rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${w/2 + 0.003}" length="${link_t}"/></geometry>
+          <material name="${material}"/>
+        </visual>
+        <collision>
+          <origin xyz="${length/2} 0 0"/>
+          <geometry><box size="${length} ${link_t} ${w}"/></geometry>
+        </collision>
+        <inertial>
+          <origin xyz="${length/2} 0 0"/>
+          <mass value="${mass}"/>
+          <inertia ixx="${mass*(link_t*link_t + w*w)/12}" ixy="0" ixz="0"
+                   iyy="${mass*(length*length + w*w)/12}" iyz="0"
+                   izz="${mass*(length*length + link_t*link_t)/12}"/>
+        </inertial>
+      </link>
+    </xacro:macro>
+
+    <!-- ===== Front chain ===== -->
+    <joint name="${prefix}${side}_front_hip_joint" type="revolute">
+      <parent link="${prefix}${side}_front_hip_motor"/>
+      <child link="${prefix}${side}_front_thigh"/>
+      <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-af} 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
+    </joint>
+    <xacro:flat_link name="${prefix}${side}_front_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link"/>
+
+    <joint name="${prefix}${side}_front_knee_joint" type="revolute">
+      <parent link="${prefix}${side}_front_thigh"/>
+      <child link="${prefix}${side}_front_shin"/>
+      <origin xyz="${L1} ${sy*(y_fshin - y_thigh)} 0" rpy="0 ${af - sf} 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="0" velocity="100.0"/>
+      <dynamics damping="0.001" friction="0.0"/>
+    </joint>
+    <xacro:flat_link name="${prefix}${side}_front_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link"/>
+
+    <!-- ===== Rear chain (carries the wheel) ===== -->
+    <joint name="${prefix}${side}_rear_hip_joint" type="revolute">
+      <parent link="${prefix}${side}_rear_hip_motor"/>
+      <child link="${prefix}${side}_rear_thigh"/>
+      <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-ar} 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
+    </joint>
+    <xacro:flat_link name="${prefix}${side}_rear_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link_rear"/>
+
+    <joint name="${prefix}${side}_rear_knee_joint" type="revolute">
+      <parent link="${prefix}${side}_rear_thigh"/>
+      <child link="${prefix}${side}_rear_shin"/>
+      <origin xyz="${L1} ${sy*(y_rshin - y_thigh)} 0" rpy="0 ${ar - sr} 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="0" velocity="100.0"/>
+      <dynamics damping="0.001" friction="0.0"/>
+    </joint>
+    <xacro:flat_link name="${prefix}${side}_rear_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link_rear"/>
+
+    <!-- wheel motor stator, bolted to the rear shin's foot pad -->
+    <joint name="${prefix}${side}_wheel_motor_joint" type="fixed">
+      <parent link="${prefix}${side}_rear_shin"/>
+      <child link="${prefix}${side}_wheel_motor"/>
+      <origin xyz="${L2} 0 0"/>
+    </joint>
+    <link name="${prefix}${side}_wheel_motor">
+      <visual>
+        <origin xyz="0 ${sy*(0.111 + 0.1337)/2 - sy*y_rshin} 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.0235" length="0.0227"/></geometry>
+        <material name="aze_motor"/>
+      </visual>
+      <inertial>
+        <origin xyz="0 ${sy*(0.111 + 0.1337)/2 - sy*y_rshin} 0"/>
+        <mass value="${m_wmotor}"/>
+        <inertia ixx="1.3e-5" ixy="0" ixz="0" iyy="1.9e-5" iyz="0" izz="1.3e-5"/>
+      </inertial>
+    </link>
+
+    <!-- wheel: rotor bell + rim + tyre, driven directly by the GM4108H -->
+    <joint name="${prefix}${side}_wheel_joint" type="continuous">
+      <parent link="${prefix}${side}_rear_shin"/>
+      <child link="${prefix}${side}_wheel"/>
+      <origin xyz="${L2} ${sy*(y_wheel - y_rshin)} 0"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="0.8" velocity="30.0"/>
+    </joint>
+    <link name="${prefix}${side}_wheel">
+      <visual>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <material name="aze_tyre"/>
+      </visual>
+      <visual>
+        <origin xyz="0 ${sy*(wheel_w/2 + 0.001)} 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.040" length="0.002"/></geometry>
+        <material name="aze_alu"/>
+      </visual>
+      <collision>
+        <origin rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+      </collision>
+      <inertial>
+        <mass value="${m_wheel}"/>
+        <inertia ixx="${m_wheel*(3*wheel_r*wheel_r + wheel_w*wheel_w)/12}" ixy="0" ixz="0"
+                 iyy="${m_wheel*wheel_r*wheel_r/2}" iyz="0"
+                 izz="${m_wheel*(3*wheel_r*wheel_r + wheel_w*wheel_w)/12}"/>
+      </inertial>
+    </link>
+
+  </xacro:macro>
+</robot>

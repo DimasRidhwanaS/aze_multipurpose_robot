@@ -1,9 +1,11 @@
 <?xml version="1.0"?>
 <!--
   wheeled_biped: bare base of the Aze two-wheeled legged robot.
-  Step 2: body only (chassis, hip plates, 4 hip motors). Legs and wheels come in step 3.
+  Body (chassis, hip plates, 4 hip motors) + two five-bar legs with wheels (wheeled_biped.leg.xacro).
 
   Frames (REP 103): x forward, y left, z up. Units: m, kg.
+  base_footprint is on the ground under base_link (fixed at the standing height for now;
+  later the state estimator will publish it as the legs change height).
   base_link sits midway between the four hip motor axes.
   Hip motor axes: x = +-0.045, y along the axis, z = 0.
   Sizes follow the v2 design (robot-3d model, tools/clearance_v2.py):
@@ -12,7 +14,10 @@
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="wheeled_biped">
 
-  <xacro:macro name="wheeled_biped" params="prefix:=''">
+  <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.leg.xacro"/>
+
+  <!-- stand_h: hip axis height above the wheel axle in the standing pose (all joints = 0) -->
+  <xacro:macro name="wheeled_biped" params="prefix:='' stand_h:=0.210">
 
     <!-- ===== Dimensions ===== -->
     <xacro:property name="hip_x"        value="0.045"/>
@@ -36,6 +41,9 @@
     <material name="aze_motor"><color rgba="0.18 0.20 0.23 1"/></material>
     <material name="aze_battery"><color rgba="0.91 0.73 0.14 1"/></material>
     <material name="aze_pcb"><color rgba="0.12 0.44 0.26 1"/></material>
+    <material name="aze_link"><color rgba="0.24 0.27 0.31 1"/></material>
+    <material name="aze_link_rear"><color rgba="0.33 0.38 0.43 1"/></material>
+    <material name="aze_tyre"><color rgba="0.10 0.11 0.13 1"/></material>
 
     <!-- ===== Inertia helpers ===== -->
     <xacro:macro name="box_inertia" params="m x y z">
@@ -49,6 +57,14 @@
                iyy="${m*r*r/2}" iyz="0"
                izz="${m*(3*r*r+l*l)/12}"/>
     </xacro:macro>
+
+    <!-- ===== base_footprint: ground point under base_link (no mass) ===== -->
+    <link name="${prefix}base_footprint"/>
+    <joint name="${prefix}base_footprint_joint" type="fixed">
+      <parent link="${prefix}base_footprint"/>
+      <child link="${prefix}base_link"/>
+      <origin xyz="0 0 ${stand_h + 0.050}"/>
+    </joint>
 
     <!-- ===== base_link: chassis ===== -->
     <link name="${prefix}base_link">
@@ -144,6 +160,10 @@
     <xacro:hip_motor side="left"  end="rear"  sy="1"  sx="-1"/>
     <xacro:hip_motor side="right" end="front" sy="-1" sx="1"/>
     <xacro:hip_motor side="right" end="rear"  sy="-1" sx="-1"/>
+
+    <!-- ===== Legs ===== -->
+    <xacro:wheeled_biped_leg prefix="${prefix}" side="left"  sy="1"  hip_x="${hip_x}" stand_h="${stand_h}"/>
+    <xacro:wheeled_biped_leg prefix="${prefix}" side="right" sy="-1" hip_x="${hip_x}" stand_h="${stand_h}"/>
 
   </xacro:macro>
 
