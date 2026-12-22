@@ -1,0 +1,18 @@
+# Source repos pulled into src/ next to this workspace's own packages.
+#   vcs import src < aze.repos        (install_dependencies.sh does this for you)
+#   vcs pull src                      (update them later)
+# Each is a separate git repo: commit and push inside its folder, not from here.
+# The folders are listed in .gitignore, so this repo never tracks their contents.
+repositories:
+  aze_msgs:
+    type: git
+    url: https://github.com/DimasRidhwanaS/aze_msgs.git
+    version: main
+  aze_jump_feature:
+    type: git
+    url: https://github.com/DimasRidhwanaS/aze_jump_feature.git
+    version: main
+  aze_balance_feature:
+    type: git
+    url: https://github.com/DimasRidhwanaS/aze_balance_feature.git
+    version: main

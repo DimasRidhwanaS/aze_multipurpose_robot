@@ -82,7 +82,11 @@ fi
 # ---------------------------------------------------------------- source repos
 if [ -f "${WS}/aze.repos" ]; then
   say "Pulling source repos listed in aze.repos into src/"
-  vcs import "${WS}/src" < "${WS}/aze.repos"
+  # already-cloned repos are left as they are (update them with: vcs pull src)
+  if ! vcs import --skip-existing "${WS}/src" < "${WS}/aze.repos"; then
+    echo "WARNING: some repos in aze.repos could not be cloned (no access, or no commit on"
+    echo "         the listed branch yet). Continuing with what is in src/."
+  fi
 fi
 
 # ---------------------------------------------------------------- rosdep

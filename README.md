@@ -6,7 +6,19 @@ balance) and shared messages live in their own repos and are pulled into
 `src/` with vcstool.
 
 - ROS 2: Jazzy (Ubuntu 24.04)
-- Simulator: Gazebo Harmonic
+- Simulators: Gazebo Harmonic (driving, sensors, navigation), MuJoCo (leg control)
+
+## Get the source
+
+```bash
+git clone https://github.com/DimasRidhwanaS/aze_multipurpose_robot.git
+cd aze_multipurpose_robot
+vcs import src < aze.repos      # aze_msgs, aze_jump_feature, aze_balance_feature
+```
+
+`aze.repos` lists the repos pulled into `src/`. Each stays its own git repo: commit and
+push inside its folder. Update them all with `vcs pull src`. (`install_dependencies.sh`
+also runs the import.)
 
 ## Install dependencies
 
@@ -16,7 +28,7 @@ and installs the missing ones with apt, in one go.
 **0. ROS 2 itself** (rosdep can't install ROS): Ubuntu 24.04 + ROS 2 Jazzy from
 the [official guide](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)
 (`ros-jazzy-ros-base` is enough; `ros-jazzy-desktop` adds RViz tools).
-Gazebo Harmonic comes in through rosdep in step 2.
+Gazebo Harmonic and MuJoCo come in through rosdep in step 2.
 
 **Quick way:** after step 0, one script does steps 1 and 2 (and falls back to its own
 apt list if rosdep fails):
@@ -62,7 +74,7 @@ apt name to `APT_PACKAGES` in `install_dependencies.sh` too, so the backup stays
 cd aze_multipurpose_robot
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
-source install/setup.bash
+source install/setup.bash      # zsh: source install/setup.zsh
 ```
 
 ## Run
@@ -77,7 +89,14 @@ ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco   # in 
 
 ```
 aze_multipurpose_robot/
+├── aze.repos                 repos pulled into src/ (vcstool)
 ├── install_dependencies.sh   installs everything (rosdep + backup apt list)
 ├── docker/                   Docker setup (later)
-└── src/                      ROS 2 packages
+└── src/
+    ├── aze_interface/        bringup: main.launch.py, config/<robot>/
+    ├── aze_models/           robot description (base, sensors, assembled robots)
+    ├── aze_simulator/        methods/gazebo, methods/mujoco
+    ├── aze_msgs/             (aze.repos) shared messages
+    ├── aze_jump_feature/     (aze.repos)
+    └── aze_balance_feature/  (aze.repos)
 ```
