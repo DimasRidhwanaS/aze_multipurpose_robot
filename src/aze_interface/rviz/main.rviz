@@ -4,6 +4,14 @@ Panels:
 Visualization Manager:
   Class: ""
   Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Enabled: true
+      Topic:
+        Value: /map
+        Durability Policy: Transient Local
+      Alpha: 0.7
+      Color Scheme: map
     - Class: rviz_default_plugins/Grid
       Name: Grid
       Enabled: true
@@ -46,6 +54,25 @@ Visualization Manager:
       Size (Pixels): 4
       Color Transformer: FlatColor
       Color: 255; 80; 80
+    - Class: rviz_default_plugins/LaserScan
+      Name: AMCL scan
+      Enabled: true
+      Topic:
+        Value: /scan
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (Pixels): 4
+      Color Transformer: FlatColor
+      Color: 255; 220; 0
+    - Class: nav2_rviz_plugins/ParticleCloud
+      Name: AMCL particles
+      Enabled: true
+      Topic:
+        Value: /particle_cloud
+        Reliability Policy: Best Effort
+      Shape: Arrow (Flat)
+      Color: 0; 180; 255
+      Arrow 2D Length: 0.1
     - Class: rviz_default_plugins/Image
       Name: Camera
       Enabled: true
@@ -60,11 +87,11 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 1.1
+      Distance: 4
       Focal Point: {X: 0, Y: 0, Z: 0.2}
-      Pitch: 0.45
+      Pitch: 0.7
       Yaw: 0.8
-      Target Frame: <Fixed Frame>
+      Target Frame: base_footprint
 Window Geometry:
   Width: 1400
   Height: 900

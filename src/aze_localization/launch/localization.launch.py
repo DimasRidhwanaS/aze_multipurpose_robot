@@ -1,12 +1,13 @@
 """Localization: picks methods from aze_localization/methods/.
 
   odom (local, smooth, drifts):   odom_ekf  -> odom -> base_footprint
-  global (map, corrects drift):   amcl      -> map -> odom          [step 14]
+  global (map, corrects drift):   amcl      -> map -> odom  (needs a map and a lidar)
 
-    ros2 launch aze_localization localization.launch.py params_file:=<robot localization.yaml>
+    ros2 launch aze_localization localization.launch.py params_file:=<robot localization.yaml> \
+        map:=<map.yaml> lidar:=3d
 
 Normally started by aze_interface main.launch.py with config/<robot>/localization.yaml,
-which holds one section per node (ekf_filter_node, amcl, ...).
+which holds one section per node (ekf_filter_node, amcl, map_server, ...).
 """
 import os
 
@@ -30,8 +31,16 @@ def launch_setup(context):
     params = LaunchConfiguration('params_file').perform(context)
     if params:
         args['params_file'] = params
-    odom = LaunchConfiguration('odom_method').perform(context)
-    return [IncludeLaunchDescription(method_launch(odom), launch_arguments=args.items())] if odom != 'none' else []
+    get = lambda n: LaunchConfiguration(n).perform(context)
+    actions = []
+    odom = get('odom_method')
+    if odom != 'none':
+        actions.append(IncludeLaunchDescription(method_launch(odom), launch_arguments=args.items()))
+    glob = get('global_method')
+    if glob != 'none':
+        actions.append(IncludeLaunchDescription(method_launch(glob), launch_arguments=dict(
+            args, map=get('map'), lidar=get('lidar')).items()))
+    return actions
 
 
 def generate_launch_description():
@@ -39,6 +48,9 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value='',
                               description="Robot's localization.yaml (default: each method's own config)"),
         DeclareLaunchArgument('odom_method', default_value='odom_ekf', description='odom_ekf | none'),
+        DeclareLaunchArgument('global_method', default_value='amcl', description='amcl | none'),
+        DeclareLaunchArgument('map', default_value='', description='Map yaml, for the global method'),
+        DeclareLaunchArgument('lidar', default_value='3d', description='Lidar the global method uses: 3d | 2d'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=launch_setup),
     ])

@@ -1,6 +1,7 @@
 # aze_balance_robot: localization. One section per node.
 #   ekf_filter_node  odom -> base_footprint from wheel odometry + IMU (aze_localization odom_ekf)
-#   (amcl: map -> odom, added in step 14)
+#   amcl + map_server   map -> odom from the 2D scan against the map (aze_localization amcl)
+#   pointcloud_to_laserscan   3D lidar cloud -> /scan for AMCL
 #
 ekf_filter_node:
   ros__parameters:
@@ -31,3 +32,71 @@ ekf_filter_node:
                   false, false, true,
                   false, false, false]
     imu0_remove_gravitational_acceleration: true
+
+pointcloud_to_laserscan:
+  ros__parameters:
+    target_frame: base_footprint    # heights below are above the floor
+    min_height: 0.15                # skip the floor
+    max_height: 0.9
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.00873        # 0.5 deg, the Mid-360's horizontal step
+    scan_time: 0.1
+    range_min: 0.3                  # skip hits on the robot itself
+    range_max: 40.0
+    use_inf: true
+
+map_server:
+  ros__parameters:
+    yaml_filename: ''               # set by the launch (map:=...)
+
+amcl:
+  ros__parameters:
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: scan                # set by the launch from the lidar type
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+    tf_broadcast: true
+    transform_tolerance: 0.5
+
+    # where the robot starts in the map; change it in RViz with "2D Pose Estimate"
+    set_initial_pose: true
+    initial_pose: {x: 0.0, y: 0.0, z: 0.0, yaw: 0.0}
+
+    # particles
+    min_particles: 500
+    max_particles: 2000
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+
+    # update after this much motion (m, rad)
+    update_min_d: 0.1
+    update_min_a: 0.15
+
+    # odometry noise: how much AMCL distrusts the odom motion
+    alpha1: 0.2     # rotation from rotation
+    alpha2: 0.2     # rotation from translation
+    alpha3: 0.2     # translation from translation
+    alpha4: 0.2     # translation from rotation
+    alpha5: 0.2
+
+    # laser model
+    laser_model_type: likelihood_field
+    laser_min_range: -1.0           # -1: use the scan's own limits
+    laser_max_range: 20.0
+    max_beams: 90
+    z_hit: 0.5
+    z_rand: 0.5
+    z_max: 0.05
+    z_short: 0.05
+    sigma_hit: 0.2
+    laser_likelihood_max_dist: 2.0
+
+lifecycle_manager_localization:
+  ros__parameters:
+    autostart: true
+    node_names: [map_server, amcl]

@@ -96,7 +96,7 @@ aze_multipurpose_robot/
     ├── aze_interface/        bringup: main.launch.py, config/<robot>/
     ├── aze_models/           robot description (base, sensors, assembled robots)
     ├── aze_simulator/        methods/gazebo, methods/mujoco
-    ├── aze_localization/     methods/odom_ekf (amcl next)
+    ├── aze_localization/     methods/odom_ekf, methods/amcl
     ├── aze_msgs/             (aze.repos) shared messages
     ├── aze_jump_feature/     (aze.repos)
     └── aze_balance_feature/  (aze.repos)

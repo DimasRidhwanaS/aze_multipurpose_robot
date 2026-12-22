@@ -8,21 +8,22 @@
 Each robot has a config folder, aze_interface/config/<robot>/:
     common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
     hardware.yaml       ros2_control controllers (MuJoCo now, the real robot in step 17)
-    localization.yaml   odom EKF (aze_localization)
+    localization.yaml   odom EKF, AMCL (aze_localization)
   (navigation, jump and balance yaml are added in their steps)
 Launch arguments override common.yaml; an empty argument means "use the config".
 
 What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
 Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, standing-pose
-joint states. Localization (use_localization): the odom EKF, odom -> base_footprint.
-Later steps add the hardware link, AMCL, navigation, jump and balance.
+joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
+when there is a map and a lidar, AMCL (map -> odom).
+Later steps add the hardware link, navigation, jump and balance.
 """
 import os
 
 import yaml
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo, OpaqueFunction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -41,7 +42,8 @@ ARGS = [
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
-    ('use_localization', 'true', 'Run localization (aze_localization): odom EKF'),
+    ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
+    ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
     ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
@@ -86,6 +88,18 @@ def robot_description(context, robot, common):
     return xacro.process_file(path, mappings=mappings).toxml()
 
 
+def find_map(context):
+    """map:= if given, else in Gazebo the world's map (made by world_to_map.py), else none."""
+    if arg(context, 'map'):
+        return os.path.expanduser(arg(context, 'map'))
+    if arg(context, 'use_sim') == 'true' and arg(context, 'simulator') == 'gazebo':
+        path = os.path.join(get_package_share_directory('aze_simulator'), 'methods', 'gazebo', 'maps',
+                            f"{arg(context, 'world')}.yaml")
+        if os.path.isfile(path):
+            return path
+    return ''
+
+
 def launch_setup(context):
     robot, folder, common = load_config(context)
     use_sim = arg(context, 'use_sim') == 'true'
@@ -104,10 +118,19 @@ def launch_setup(context):
                               'controllers': os.path.join(folder, 'hardware.yaml'),
                               'name': robot}.items(),
         ))
+    fixed_frame = common['frames']['base']
     if arg(context, 'use_localization') == 'true':
+        map_file = find_map(context)
+        lidar = str(common['description']['lidar'])
+        amcl = bool(map_file) and lidar in ('3d', '2d')
+        if not amcl:
+            actions.append(LogInfo(msg='AMCL off: needs a map (map:=...) and a lidar. Running the odom EKF only.'))
+        fixed_frame = common['frames']['map'] if amcl else common['frames']['odom']
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
             launch_arguments={'params_file': os.path.join(folder, 'localization.yaml'),
+                              'global_method': 'amcl' if amcl else 'none',
+                              'map': map_file, 'lidar': lidar,
                               'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
     return actions + [
@@ -127,7 +150,7 @@ def launch_setup(context):
         Node(
             package='rviz2',
             executable='rviz2',
-            arguments=['-d', rviz_file],
+            arguments=['-d', rviz_file, '-f', fixed_frame],
             parameters=[{'use_sim_time': use_sim_time}],
             condition=IfCondition(LaunchConfiguration('rviz')),
             output='screen',

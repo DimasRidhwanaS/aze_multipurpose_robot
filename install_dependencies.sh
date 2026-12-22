@@ -53,6 +53,11 @@ APT_PACKAGES=(
   ros-jazzy-effort-controllers
   # aze_localization
   ros-jazzy-robot-localization
+  ros-jazzy-nav2-amcl
+  ros-jazzy-nav2-map-server
+  ros-jazzy-nav2-lifecycle-manager
+  ros-jazzy-pointcloud-to-laserscan
+  ros-jazzy-nav2-rviz-plugins
 )
 
 # ---------------------------------------------------------------- checks

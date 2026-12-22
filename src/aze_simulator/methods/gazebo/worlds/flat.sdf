@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <!--
   flat: flat floor inside an 8 x 8 m walled room with three boxes (static).
-  Gives the lidar and camera something to see; the localization map (step 14) is made from this world.
+  Gives the lidar and camera something to see. Its AMCL map, maps/flat.yaml, is made from this file:
+    scripts/world_to_map.py worlds/flat.sdf --out maps/flat        (run again after editing)
 -->
 <sdf version="1.9">
   <world name="flat">
