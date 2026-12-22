@@ -11,6 +11,7 @@
 
   <exec_depend>aze_models</exec_depend>
   <exec_depend>aze_simulator</exec_depend>
+  <exec_depend>aze_localization</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>joint_state_publisher</exec_depend>

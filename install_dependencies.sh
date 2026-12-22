@@ -51,6 +51,8 @@ APT_PACKAGES=(
   ros-jazzy-imu-sensor-broadcaster
   ros-jazzy-position-controllers
   ros-jazzy-effort-controllers
+  # aze_localization
+  ros-jazzy-robot-localization
 )
 
 # ---------------------------------------------------------------- checks

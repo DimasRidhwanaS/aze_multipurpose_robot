@@ -20,12 +20,8 @@
   gz_type_name: gz.msgs.Odometry
   direction: GZ_TO_ROS
 
-# odom -> base_footprint from wheel odometry. Replaced by the EKF in step 13.
-- ros_topic_name: /tf
-  gz_topic_name: /odom_tf
-  ros_type_name: tf2_msgs/msg/TFMessage
-  gz_type_name: gz.msgs.Pose_V
-  direction: GZ_TO_ROS
+# The odom -> base_footprint TF is NOT bridged: aze_localization's EKF publishes it from
+# /odom + /imu/data, as on the real robot. (DiffDrive still publishes it on gz /odom_tf.)
 
 - ros_topic_name: /joint_states
   gz_topic_name: /joint_states

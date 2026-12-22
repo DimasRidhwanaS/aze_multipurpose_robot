@@ -1,0 +1,33 @@
+# aze_balance_robot: localization. One section per node.
+#   ekf_filter_node  odom -> base_footprint from wheel odometry + IMU (aze_localization odom_ekf)
+#   (amcl: map -> odom, added in step 14)
+#
+ekf_filter_node:
+  ros__parameters:
+    frequency: 50.0
+    sensor_timeout: 0.2
+    two_d_mode: true
+    publish_tf: true
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # config order: x y z  roll pitch yaw  vx vy vz  vroll vpitch vyaw  ax ay az
+    odom0: /odom
+    # wheels: forward/sideways speed only. Turn rate comes from the gyro: wheels slip in
+    # turns, and Gazebo's DiffDrive reports zero covariance, which would override the IMU.
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, false,
+                   false, false, false]
+    odom0_differential: false
+
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_remove_gravitational_acceleration: true

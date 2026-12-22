@@ -7,13 +7,15 @@
 
 Each robot has a config folder, aze_interface/config/<robot>/:
     common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
-    hardware.yaml   ros2_control controllers (MuJoCo now, the real robot in step 17)
-  (localization, navigation, jump and balance yaml are added in their steps)
+    hardware.yaml       ros2_control controllers (MuJoCo now, the real robot in step 17)
+    localization.yaml   odom EKF (aze_localization)
+  (navigation, jump and balance yaml are added in their steps)
 Launch arguments override common.yaml; an empty argument means "use the config".
 
 What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
 Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, standing-pose
-joint states. Later steps add the hardware link, localization, navigation, jump and balance.
+joint states. Localization (use_localization): the odom EKF, odom -> base_footprint.
+Later steps add the hardware link, AMCL, navigation, jump and balance.
 """
 import os
 
@@ -39,6 +41,7 @@ ARGS = [
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
+    ('use_localization', 'true', 'Run localization (aze_localization): odom EKF'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
     ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
@@ -100,6 +103,12 @@ def launch_setup(context):
                               'test_stand': arg(context, 'test_stand'),
                               'controllers': os.path.join(folder, 'hardware.yaml'),
                               'name': robot}.items(),
+        ))
+    if arg(context, 'use_localization') == 'true':
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
+            launch_arguments={'params_file': os.path.join(folder, 'localization.yaml'),
+                              'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
     return actions + [
         Node(

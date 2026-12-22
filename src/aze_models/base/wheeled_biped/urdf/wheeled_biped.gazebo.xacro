@@ -6,7 +6,8 @@
   (that is MuJoCo). So in Gazebo the robot is a simple two-wheeled cart:
     - legs fixed at the standing pose (fixed_legs in the leg macro)
     - two hidden, frictionless support balls, front and rear, so it can't tip over
-    - DiffDrive plugin on the wheels:  /cmd_vel in,  /odom out
+    - DiffDrive plugin on the wheels:  /cmd_vel in,  /odom out (wheel odometry; the odom TF
+      comes from aze_localization's EKF)
     - JointStatePublisher: wheel joint states for RViz
     - IMU on imu_link (lidar and camera sensors are in their own xacros)
   Topics are bridged to ROS in aze_simulator/methods/gazebo/config/gz_bridge.yaml.
