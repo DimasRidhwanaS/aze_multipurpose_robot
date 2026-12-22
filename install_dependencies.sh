@@ -58,6 +58,17 @@ APT_PACKAGES=(
   ros-jazzy-nav2-lifecycle-manager
   ros-jazzy-pointcloud-to-laserscan
   ros-jazzy-nav2-rviz-plugins
+  # aze_navigation
+  ros-jazzy-nav2-controller
+  ros-jazzy-nav2-planner
+  ros-jazzy-nav2-smoother
+  ros-jazzy-nav2-behaviors
+  ros-jazzy-nav2-bt-navigator
+  ros-jazzy-nav2-waypoint-follower
+  ros-jazzy-nav2-velocity-smoother
+  ros-jazzy-nav2-costmap-2d
+  ros-jazzy-nav2-navfn-planner
+  ros-jazzy-nav2-regulated-pure-pursuit-controller
 )
 
 # ---------------------------------------------------------------- checks

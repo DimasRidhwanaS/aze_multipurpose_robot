@@ -12,6 +12,29 @@ Visualization Manager:
         Durability Policy: Transient Local
       Alpha: 0.7
       Color Scheme: map
+    - Class: rviz_default_plugins/Map
+      Name: Global costmap
+      Enabled: false
+      Topic:
+        Value: /global_costmap/costmap
+        Durability Policy: Transient Local
+      Alpha: 0.4
+      Color Scheme: costmap
+    - Class: rviz_default_plugins/Map
+      Name: Local costmap
+      Enabled: true
+      Topic:
+        Value: /local_costmap/costmap
+      Alpha: 0.5
+      Color Scheme: costmap
+    - Class: rviz_default_plugins/Path
+      Name: Planned path
+      Enabled: true
+      Topic:
+        Value: /plan
+      Color: 0; 255; 120
+      Line Style: Billboards
+      Line Width: 0.03
     - Class: rviz_default_plugins/Grid
       Name: Grid
       Enabled: true

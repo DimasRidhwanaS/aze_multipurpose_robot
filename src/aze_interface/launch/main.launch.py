@@ -9,14 +9,16 @@ Each robot has a config folder, aze_interface/config/<robot>/:
     common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
     hardware.yaml       ros2_control controllers (MuJoCo now, the real robot in step 17)
     localization.yaml   odom EKF, AMCL (aze_localization)
-  (navigation, jump and balance yaml are added in their steps)
+    navigation.yaml     Nav2 (aze_navigation)
+  (jump and balance yaml are added in their steps)
 Launch arguments override common.yaml; an empty argument means "use the config".
 
 What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
 Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, standing-pose
 joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
-when there is a map and a lidar, AMCL (map -> odom).
-Later steps add the hardware link, navigation, jump and balance.
+when there is a map and a lidar, AMCL (map -> odom). Navigation (use_navigation): Nav2, when
+AMCL runs; send goals with RViz "2D Goal Pose".
+Later steps add the hardware link, jump and balance.
 """
 import os
 
@@ -43,6 +45,7 @@ ARGS = [
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
     ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
+    ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
@@ -133,6 +136,15 @@ def launch_setup(context):
                               'map': map_file, 'lidar': lidar,
                               'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
+        if arg(context, 'use_navigation') == 'true':
+            if amcl:
+                actions.append(IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'navigation.launch.py')),
+                    launch_arguments={'params_file': os.path.join(folder, 'navigation.yaml'), 'lidar': lidar,
+                                      'use_sim_time': str(use_sim_time).lower()}.items(),
+                ))
+            else:
+                actions.append(LogInfo(msg='Navigation off: needs AMCL (a map and a lidar).'))
     return actions + [
         Node(
             package='robot_state_publisher',
