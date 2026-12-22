@@ -1,0 +1,17 @@
+# colcon output
+build/
+install/
+log/
+
+# repos pulled in by `vcs import src < aze.repos` (each is its own git repo)
+src/aze_msgs/
+src/aze_jump_feature/
+src/aze_balance_feature/
+src/external/
+
+# python / editor
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
