@@ -8,6 +8,7 @@
     - two hidden, frictionless support balls, front and rear, so it can't tip over
     - DiffDrive plugin on the wheels:  /cmd_vel in,  /odom out
     - JointStatePublisher: wheel joint states for RViz
+    - IMU on imu_link (lidar and camera sensors are in their own xacros)
   Topics are bridged to ROS in aze_simulator/methods/gazebo/config/gz_bridge.yaml.
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
@@ -58,6 +59,28 @@
     </xacro:macro>
     <xacro:tyre side="left"/>
     <xacro:tyre side="right"/>
+
+    <!-- ===== IMU (the ESP32's IMU): -> /imu/data (sensor_msgs/Imu, frame imu_link), 200 Hz ===== -->
+    <gazebo reference="${prefix}imu_link">
+      <sensor name="${prefix}imu" type="imu">
+        <topic>/imu/data</topic>
+        <gz_frame_id>${prefix}imu_link</gz_frame_id>
+        <update_rate>200</update_rate>
+        <always_on>true</always_on>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+      </sensor>
+    </gazebo>
 
     <!-- ===== Plugins ===== -->
     <gazebo>

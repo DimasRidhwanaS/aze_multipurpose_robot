@@ -27,6 +27,9 @@
   <!-- the base file builds itself only when used on its own -->
   <xacro:arg name="standalone" default="false"/>
 
+  <!-- Gazebo sensor plugins on/off -->
+  <xacro:property name="sim_gz" value="${'$(arg sim)' == 'gazebo'}"/>
+
   <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.urdf.xacro"/>
   <xacro:include filename="$(find aze_models)/sensors/lidar_3d/livox_mid360/urdf/livox_mid360.xacro"/>
   <xacro:include filename="$(find aze_models)/sensors/lidar_2d/rplidar_a1/urdf/rplidar_a1.xacro"/>
@@ -73,10 +76,10 @@
   </xacro:unless>
 
   <xacro:if value="${'$(arg lidar)' == '3d'}">
-    <xacro:livox_mid360 name="lidar_3d" parent="base_link" xyz="0 0 ${mast_top}" rpy="0 0 0"/>
+    <xacro:livox_mid360 name="lidar_3d" parent="base_link" xyz="0 0 ${mast_top}" rpy="0 0 0" gazebo="${sim_gz}"/>
   </xacro:if>
   <xacro:if value="${'$(arg lidar)' == '2d'}">
-    <xacro:rplidar_a1 name="lidar_2d" parent="base_link" xyz="0 0 ${mast_top}" rpy="0 0 0"/>
+    <xacro:rplidar_a1 name="lidar_2d" parent="base_link" xyz="0 0 ${mast_top}" rpy="0 0 0" gazebo="${sim_gz}"/>
   </xacro:if>
 
   <!-- ===== Front camera =====
@@ -107,7 +110,7 @@
       </inertial>
     </link>
     <!-- bottom screw sits on the shelf top (z 0.0075): body back = 0.113 - 0.0101 = 0.103 -->
-    <xacro:realsense_d435i name="camera" parent="base_link" xyz="0.113 0 0.0075" rpy="0 0 0"/>
+    <xacro:realsense_d435i name="camera" parent="base_link" xyz="0.113 0 0.0075" rpy="0 0 0" gazebo="${sim_gz}"/>
   </xacro:if>
 
 </robot>

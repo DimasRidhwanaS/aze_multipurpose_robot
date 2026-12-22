@@ -25,6 +25,33 @@ Visualization Manager:
       Show Names: false
       Show Axes: true
       Marker Scale: 0.15
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Lidar 3D
+      Enabled: true
+      Topic:
+        Value: /lidar_3d/points
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: AxisColor
+      Axis: Z
+      Decay Time: 0
+    - Class: rviz_default_plugins/LaserScan
+      Name: Lidar 2D
+      Enabled: true
+      Topic:
+        Value: /lidar_2d/scan
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (Pixels): 4
+      Color Transformer: FlatColor
+      Color: 255; 80; 80
+    - Class: rviz_default_plugins/Image
+      Name: Camera
+      Enabled: true
+      Topic:
+        Value: /camera/color/image_raw
+        Reliability Policy: Best Effort
   Global Options:
     Fixed Frame: base_footprint
     Background Color: 48; 48; 48
@@ -39,5 +66,5 @@ Visualization Manager:
       Yaw: 0.8
       Target Frame: <Fixed Frame>
 Window Geometry:
-  Width: 1200
-  Height: 800
+  Width: 1400
+  Height: 900

@@ -17,7 +17,7 @@
   Visual: meshes/realsense_d435i.stl (see meshes/SOURCE.md).
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <xacro:macro name="realsense_d435i" params="name parent xyz rpy">
+  <xacro:macro name="realsense_d435i" params="name parent xyz rpy gazebo:=false">
     <xacro:property name="w"    value="0.090"/>
     <xacro:property name="h"    value="0.025"/>
     <xacro:property name="d"    value="0.025"/>
@@ -80,5 +80,42 @@
     <xacro:rs_frame_pair frame="depth" y="0"/>
     <xacro:rs_frame_pair frame="color" y="${color_y}"/>
     <xacro:rs_frame_pair frame="imu"   y="-0.0055"/>
+
+    <!-- Gazebo: colour 69 x 42 deg, depth 87 x 58 deg, 0.2-10 m (D435i datasheet),
+         simulated at 640 x 480, 15 Hz.
+           -> /${name}/color/image_raw, /${name}/color/camera_info   (frame ${name}_color_optical_frame)
+           -> /${name}/depth/image_rect_raw, /${name}/depth/camera_info (frame ${name}_depth_optical_frame, 32FC1 m)
+         The sensors sit on the x-forward frames; the header names the optical frames, as the real driver does. -->
+    <xacro:if value="${gazebo}">
+      <gazebo reference="${name}_color_frame">
+        <sensor name="${name}_color" type="camera">
+          <topic>/${name}/color/image_raw</topic>
+          <gz_frame_id>${name}_color_optical_frame</gz_frame_id>
+          <update_rate>15</update_rate>
+          <always_on>true</always_on>
+          <camera>
+            <camera_info_topic>/${name}/color/camera_info</camera_info_topic>
+            <horizontal_fov>${radians(69)}</horizontal_fov>
+            <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+            <clip><near>0.05</near><far>50</far></clip>
+            <noise><type>gaussian</type><mean>0</mean><stddev>0.005</stddev></noise>
+          </camera>
+        </sensor>
+      </gazebo>
+      <gazebo reference="${name}_depth_frame">
+        <sensor name="${name}_depth" type="depth_camera">
+          <topic>/${name}/depth/image_rect_raw</topic>
+          <gz_frame_id>${name}_depth_optical_frame</gz_frame_id>
+          <update_rate>15</update_rate>
+          <always_on>true</always_on>
+          <camera>
+            <camera_info_topic>/${name}/depth/camera_info</camera_info_topic>
+            <horizontal_fov>${radians(87)}</horizontal_fov>
+            <image><width>640</width><height>480</height><format>R_FLOAT32</format></image>
+            <clip><near>0.2</near><far>10</far></clip>
+          </camera>
+        </sensor>
+      </gazebo>
+    </xacro:if>
   </xacro:macro>
 </robot>
