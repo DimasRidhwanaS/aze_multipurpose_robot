@@ -16,9 +16,10 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="wheeled_biped">
 
   <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.leg.xacro"/>
+  <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.gazebo.xacro"/>
 
   <!-- stand_h: hip axis height above the wheel axle in the standing pose (all joints = 0) -->
-  <xacro:macro name="wheeled_biped" params="prefix:='' stand_h:=0.210">
+  <xacro:macro name="wheeled_biped" params="prefix:='' stand_h:=0.210 sim:=none">
 
     <!-- ===== Dimensions ===== -->
     <xacro:property name="hip_x"        value="0.045"/>
@@ -160,8 +161,13 @@
     <xacro:hip_motor side="right" end="rear"  sy="-1" sx="-1"/>
 
     <!-- ===== Legs ===== -->
-    <xacro:wheeled_biped_leg prefix="${prefix}" side="left"  sy="1"  hip_x="${hip_x}" stand_h="${stand_h}"/>
-    <xacro:wheeled_biped_leg prefix="${prefix}" side="right" sy="-1" hip_x="${hip_x}" stand_h="${stand_h}"/>
+    <xacro:wheeled_biped_leg prefix="${prefix}" side="left"  sy="1"  hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
+    <xacro:wheeled_biped_leg prefix="${prefix}" side="right" sy="-1" hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
+
+    <!-- ===== Simulator extras ===== -->
+    <xacro:if value="${sim == 'gazebo'}">
+      <xacro:wheeled_biped_gazebo prefix="${prefix}" stand_h="${stand_h}"/>
+    </xacro:if>
 
   </xacro:macro>
 

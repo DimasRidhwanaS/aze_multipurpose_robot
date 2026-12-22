@@ -1,65 +1,44 @@
-"""Start Gazebo Harmonic, spawn the robot from /robot_description, bridge the topics.
+"""Start a simulator. Picks a method from aze_simulator/methods/:
 
-Normally started by aze_interface main.launch.py use_sim:=true, which also starts
-robot_state_publisher (the spawn reads its /robot_description topic).
+    gazebo   driving, sensors, localization, navigation (legs fixed)
+    mujoco   leg, balance and jump control (closed five-bar legs)   [coming]
 
-    ros2 launch aze_simulator sim.launch.py world:=flat gui:=true
+    ros2 launch aze_simulator sim.launch.py simulator:=gazebo world:=flat
+
+Normally started by aze_interface main.launch.py use_sim:=true simulator:=<method>.
+Arguments other than simulator are passed on to the method's launch file.
 """
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
-from launch_ros.actions import Node
+
+PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw']
 
 
 def launch_setup(context):
-    share = get_package_share_directory('aze_simulator')
-    world = LaunchConfiguration('world').perform(context)
-    world_file = world if world.endswith('.sdf') else os.path.join(share, 'worlds', f'{world}.sdf')
-    if not os.path.isfile(world_file):
-        raise RuntimeError(f'world not found: {world_file}')
-    gui = LaunchConfiguration('gui').perform(context) == 'true'
-    gz_args = f"-r -v 1 {'' if gui else '-s '}{world_file}"
-
-    return [
-        IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
-            launch_arguments={'gz_args': gz_args, 'on_exit_shutdown': 'true'}.items(),
-        ),
-        Node(
-            package='ros_gz_sim',
-            executable='create',
-            arguments=['-topic', 'robot_description',
-                       '-name', LaunchConfiguration('name').perform(context),
-                       '-x', LaunchConfiguration('x').perform(context),
-                       '-y', LaunchConfiguration('y').perform(context),
-                       '-z', LaunchConfiguration('z').perform(context),
-                       '-Y', LaunchConfiguration('yaw').perform(context)],
-            output='screen',
-        ),
-        Node(
-            package='ros_gz_bridge',
-            executable='parameter_bridge',
-            parameters=[{'config_file': os.path.join(share, 'config', 'gz_bridge.yaml'), 'use_sim_time': True}],
-            output='screen',
-        ),
-    ]
+    method = LaunchConfiguration('simulator').perform(context)
+    path = os.path.join(get_package_share_directory('aze_simulator'), 'methods', method, 'launch', f'{method}.launch.py')
+    if not os.path.isfile(path):
+        raise RuntimeError(f"simulator '{method}' not available: no {path}")
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(path),
+        launch_arguments={k: LaunchConfiguration(k) for k in PASS_ON}.items(),
+    )]
 
 
 def generate_launch_description():
-    # lets Gazebo resolve package://aze_models/... mesh paths
-    models_share = os.path.dirname(get_package_share_directory('aze_models'))
     return LaunchDescription([
-        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', models_share),
-        DeclareLaunchArgument('world', default_value='flat', description='World name in aze_simulator/worlds, or a path to an .sdf'),
-        DeclareLaunchArgument('gui', default_value='true', description='Open the Gazebo window'),
-        DeclareLaunchArgument('name', default_value='aze_robot', description='Model name in Gazebo'),
+        DeclareLaunchArgument('simulator', default_value='gazebo', description='gazebo | mujoco'),
+        DeclareLaunchArgument('world', default_value='flat'),
+        DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('name', default_value='aze_robot'),
         DeclareLaunchArgument('x', default_value='0.0'),
         DeclareLaunchArgument('y', default_value='0.0'),
-        DeclareLaunchArgument('z', default_value='0.01', description='Spawn height of base_footprint (wheels just above the floor)'),
+        DeclareLaunchArgument('z', default_value='0.01'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         OpaqueFunction(function=launch_setup),
     ])

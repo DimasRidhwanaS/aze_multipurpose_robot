@@ -11,6 +11,8 @@
     lidar    3d | 2d | none     (default 3d)
     camera   true | false       (default true)
     stand_h  hip height above the wheel axle in the standing pose, m (default 0.210)
+    sim      none | gazebo | mujoco (default none). gazebo: legs fixed at the standing
+             pose, hidden support balls, diff-drive plugin (driving and sensors only)
 
   xacro aze_balance_robot.urdf.xacro lidar:=2d
 -->
@@ -19,6 +21,7 @@
   <xacro:arg name="lidar"   default="3d"/>
   <xacro:arg name="camera"  default="true"/>
   <xacro:arg name="stand_h" default="0.210"/>
+  <xacro:arg name="sim"     default="none"/>   <!-- none | gazebo (legs fixed, drives as a cart) | mujoco -->
   <!-- the base file builds itself only when used on its own -->
   <xacro:arg name="standalone" default="false"/>
 
@@ -28,7 +31,7 @@
   <xacro:include filename="$(find aze_models)/sensors/camera/realsense_d435i/urdf/realsense_d435i.xacro"/>
 
   <!-- ===== Base ===== -->
-  <xacro:wheeled_biped stand_h="$(arg stand_h)"/>
+  <xacro:wheeled_biped stand_h="$(arg stand_h)" sim="$(arg sim)"/>
 
   <!-- ===== Lidar mast =====
        Top deck is at z 0.046-0.048 (base_link), the Jetson + heatsink reach z ~0.078.

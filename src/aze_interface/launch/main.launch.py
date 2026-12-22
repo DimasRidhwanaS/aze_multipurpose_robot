@@ -2,7 +2,7 @@
 
     ros2 launch aze_interface main.launch.py
     ros2 launch aze_interface main.launch.py robot:=aze_balance_robot lidar:=2d camera:=false
-    ros2 launch aze_interface main.launch.py use_sim:=true
+    ros2 launch aze_interface main.launch.py use_sim:=true                      (Gazebo)
 
 What runs now: the robot description (robot_state_publisher), standing-pose joint states,
 RViz, and with use_sim:=true Gazebo with the robot spawned in it (sim clock on).
@@ -28,12 +28,13 @@ ARGS = [
     ('robot', 'aze_balance_robot', 'Robot to start: a file in aze_models/urdf/ (without .urdf.xacro)'),
     ('lidar', '3d', 'Lidar fitted: 3d | 2d | none'),
     ('camera', 'true', 'Front camera fitted: true | false'),
-    ('use_sim', 'false', 'Run in Gazebo instead of on the real robot'),
-    ('world', 'flat', 'Gazebo world (aze_simulator/worlds), used with use_sim:=true'),
-    ('gz_gui', 'true', 'Open the Gazebo window, used with use_sim:=true'),
+    ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
+    ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
+    ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
+    ('gz_gui', 'true', 'Open the Gazebo window, used with simulator:=gazebo'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
-    ('joint_states', 'true', 'Publish the standing pose (turn off once the simulator or robot publishes joint states)'),
+    ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
 ]
 
 
@@ -43,6 +44,8 @@ def robot_description(context):
     if not os.path.isfile(path):
         raise RuntimeError(f"robot '{robot}' not found: no {path}")
     mappings = {k: LaunchConfiguration(k).perform(context) for k in ('lidar', 'camera')}
+    if LaunchConfiguration('use_sim').perform(context) == 'true':
+        mappings['sim'] = LaunchConfiguration('simulator').perform(context)
     return xacro.process_file(path, mappings=mappings).toxml()
 
 
@@ -54,7 +57,8 @@ def launch_setup(context):
     if use_sim:
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_simulator'), 'launch', 'sim.launch.py')),
-            launch_arguments={'world': LaunchConfiguration('world').perform(context),
+            launch_arguments={'simulator': LaunchConfiguration('simulator').perform(context),
+                              'world': LaunchConfiguration('world').perform(context),
                               'gui': LaunchConfiguration('gz_gui').perform(context),
                               'name': LaunchConfiguration('robot').perform(context)}.items(),
         ))
@@ -69,7 +73,8 @@ def launch_setup(context):
             package='joint_state_publisher',
             executable='joint_state_publisher',
             parameters=[{'use_sim_time': use_sim_time}],
-            condition=IfCondition(LaunchConfiguration('joint_states')),
+            # in sim the simulator publishes the joint states
+            condition=IfCondition(str(LaunchConfiguration('joint_states').perform(context) == 'true' and not use_sim).lower()),
         ),
         Node(
             package='rviz2',

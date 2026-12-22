@@ -1,7 +1,0 @@
-# Topics passed between Gazebo and ROS 2 (ros_gz_bridge).
-# Step 8: clock only. Sensors and joint states are added in steps 9-10.
-- ros_topic_name: /clock
-  gz_topic_name: /clock
-  ros_type_name: rosgraph_msgs/msg/Clock
-  gz_type_name: gz.msgs.Clock
-  direction: GZ_TO_ROS

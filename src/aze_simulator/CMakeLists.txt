@@ -3,7 +3,7 @@ project(aze_simulator)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY worlds launch config
+install(DIRECTORY launch methods
   DESTINATION share/${PROJECT_NAME}
 )
 

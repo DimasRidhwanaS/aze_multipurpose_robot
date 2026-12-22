@@ -18,7 +18,9 @@
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
-  <xacro:macro name="wheeled_biped_leg" params="prefix side sy hip_x stand_h">
+  <xacro:macro name="wheeled_biped_leg" params="prefix side sy hip_x stand_h fixed_legs:=false">
+    <!-- fixed_legs: hips and knees become fixed joints at the standing pose (Gazebo driving mode) -->
+    <xacro:property name="leg_jt" value="${'fixed' if fixed_legs else 'revolute'}"/>
 
     <!-- ===== Geometry ===== -->
     <xacro:property name="L1"        value="0.090"/>   <!-- thigh, pin to pin -->
@@ -77,7 +79,7 @@
     </xacro:macro>
 
     <!-- ===== Front chain ===== -->
-    <joint name="${prefix}${side}_front_hip_joint" type="revolute">
+    <joint name="${prefix}${side}_front_hip_joint" type="${leg_jt}">
       <parent link="${prefix}${side}_front_hip_motor"/>
       <child link="${prefix}${side}_front_thigh"/>
       <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-af} 0"/>
@@ -86,7 +88,7 @@
     </joint>
     <xacro:flat_link name="${prefix}${side}_front_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link" mesh="thigh.stl"/>
 
-    <joint name="${prefix}${side}_front_knee_joint" type="revolute">
+    <joint name="${prefix}${side}_front_knee_joint" type="${leg_jt}">
       <parent link="${prefix}${side}_front_thigh"/>
       <child link="${prefix}${side}_front_shin"/>
       <origin xyz="${L1} ${sy*(y_fshin - y_thigh)} 0" rpy="0 ${af - sf} 0"/>
@@ -97,7 +99,7 @@
     <xacro:flat_link name="${prefix}${side}_front_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link" mesh="front_shin.stl"/>
 
     <!-- ===== Rear chain (carries the wheel) ===== -->
-    <joint name="${prefix}${side}_rear_hip_joint" type="revolute">
+    <joint name="${prefix}${side}_rear_hip_joint" type="${leg_jt}">
       <parent link="${prefix}${side}_rear_hip_motor"/>
       <child link="${prefix}${side}_rear_thigh"/>
       <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-ar} 0"/>
@@ -106,7 +108,7 @@
     </joint>
     <xacro:flat_link name="${prefix}${side}_rear_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link_rear" mesh="thigh.stl"/>
 
-    <joint name="${prefix}${side}_rear_knee_joint" type="revolute">
+    <joint name="${prefix}${side}_rear_knee_joint" type="${leg_jt}">
       <parent link="${prefix}${side}_rear_thigh"/>
       <child link="${prefix}${side}_rear_shin"/>
       <origin xyz="${L1} ${sy*(y_rshin - y_thigh)} 0" rpy="0 ${ar - sr} 0"/>
