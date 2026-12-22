@@ -2,6 +2,7 @@
 <!--
   wheeled_biped: bare base of the Aze two-wheeled legged robot.
   Body (chassis, hip plates, 4 hip motors) + two five-bar legs with wheels (wheeled_biped.leg.xacro).
+  Visuals use the STL meshes in ../meshes; collisions stay simple shapes.
 
   Frames (REP 103): x forward, y left, z up. Units: m, kg.
   base_footprint is on the ground under base_link (fixed at the standing height for now;
@@ -30,6 +31,8 @@
     <xacro:property name="motor_y0"     value="0.054"/>
     <xacro:property name="boss_r"       value="0.0285"/>
     <xacro:property name="boss_y1"      value="0.091"/>
+
+    <xacro:property name="mesh_dir"     value="package://aze_models/base/wheeled_biped/meshes"/>
 
     <!-- ===== Masses ===== -->
     <xacro:property name="m_chassis"    value="1.20"/>  <!-- plates, deck, battery, Jetson, boards -->
@@ -87,13 +90,13 @@
       </visual>
       <!-- hip plates (left +y, right -y) -->
       <visual name="left_hip_plate">
-        <origin xyz="0 ${plate_in + plate_t/2} 0"/>
-        <geometry><box size="${plate_l} ${plate_t} ${plate_h}"/></geometry>
+        <origin xyz="0 ${plate_in} 0"/>
+        <geometry><mesh filename="${mesh_dir}/hip_plate_left.stl"/></geometry>
         <material name="aze_alu"/>
       </visual>
       <visual name="right_hip_plate">
-        <origin xyz="0 ${-(plate_in + plate_t/2)} 0"/>
-        <geometry><box size="${plate_l} ${plate_t} ${plate_h}"/></geometry>
+        <origin xyz="0 ${-plate_in} 0"/>
+        <geometry><mesh filename="${mesh_dir}/hip_plate_right.stl"/></geometry>
         <material name="aze_alu"/>
       </visual>
       <!-- mid plate + 6S LiPo 110 x 46 x 34 -->
@@ -132,16 +135,11 @@
         <origin xyz="${sx*hip_x} 0 0"/>
       </joint>
       <link name="${prefix}${side}_${end}_hip_motor">
-        <!-- housing D80 -->
-        <visual name="housing">
-          <origin xyz="0 ${sy*(motor_y0 + plate_in)/2} 0" rpy="${pi/2} 0 0"/>
-          <geometry><cylinder radius="${motor_r}" length="${plate_in - motor_y0}"/></geometry>
-          <material name="aze_motor"/>
-        </visual>
-        <!-- output boss D57, passes through the hip plate -->
-        <visual name="boss">
-          <origin xyz="0 ${sy*(plate_in + boss_y1)/2} 0" rpy="${pi/2} 0 0"/>
-          <geometry><cylinder radius="${boss_r}" length="${boss_y1 - plate_in}"/></geometry>
+        <!-- real shell from the maker's STEP. Mesh origin = mounting face centre, +y = output side.
+             Right side: turned 180 deg about z (the motor is round, so this equals a mirror). -->
+        <visual name="gim6010_8">
+          <origin xyz="0 ${sy*plate_in} 0" rpy="0 0 ${pi*(1-sy)/2}"/>
+          <geometry><mesh filename="${mesh_dir}/gim6010_8.stl"/></geometry>
           <material name="aze_motor"/>
         </visual>
         <collision>

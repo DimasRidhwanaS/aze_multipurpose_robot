@@ -55,22 +55,11 @@
     <xacro:property name="sr"        value="${atan2(-stand_h - krz, -krx)}"/>
 
     <!-- ===== Helpers ===== -->
-    <!-- a flat link lying along its local +x from 0 to len, with round eyes at both ends -->
-    <xacro:macro name="flat_link" params="name length w mass material">
+    <!-- a flat PA12 link lying along its local +x from 0 to length (mesh from tools/make_meshes.py) -->
+    <xacro:macro name="flat_link" params="name length w mass material mesh">
       <link name="${name}">
         <visual>
-          <origin xyz="${length/2} 0 0"/>
-          <geometry><box size="${length} ${link_t} ${w}"/></geometry>
-          <material name="${material}"/>
-        </visual>
-        <visual>
-          <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
-          <geometry><cylinder radius="${w/2 + 0.003}" length="${link_t}"/></geometry>
-          <material name="${material}"/>
-        </visual>
-        <visual>
-          <origin xyz="${length} 0 0" rpy="${pi/2} 0 0"/>
-          <geometry><cylinder radius="${w/2 + 0.003}" length="${link_t}"/></geometry>
+          <geometry><mesh filename="package://aze_models/base/wheeled_biped/meshes/${mesh}"/></geometry>
           <material name="${material}"/>
         </visual>
         <collision>
@@ -95,7 +84,7 @@
       <axis xyz="0 1 0"/>
       <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
     </joint>
-    <xacro:flat_link name="${prefix}${side}_front_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link"/>
+    <xacro:flat_link name="${prefix}${side}_front_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link" mesh="thigh.stl"/>
 
     <joint name="${prefix}${side}_front_knee_joint" type="revolute">
       <parent link="${prefix}${side}_front_thigh"/>
@@ -105,7 +94,7 @@
       <limit lower="${-pi}" upper="${pi}" effort="0" velocity="100.0"/>
       <dynamics damping="0.001" friction="0.0"/>
     </joint>
-    <xacro:flat_link name="${prefix}${side}_front_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link"/>
+    <xacro:flat_link name="${prefix}${side}_front_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link" mesh="front_shin.stl"/>
 
     <!-- ===== Rear chain (carries the wheel) ===== -->
     <joint name="${prefix}${side}_rear_hip_joint" type="revolute">
@@ -115,7 +104,7 @@
       <axis xyz="0 1 0"/>
       <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
     </joint>
-    <xacro:flat_link name="${prefix}${side}_rear_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link_rear"/>
+    <xacro:flat_link name="${prefix}${side}_rear_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link_rear" mesh="thigh.stl"/>
 
     <joint name="${prefix}${side}_rear_knee_joint" type="revolute">
       <parent link="${prefix}${side}_rear_thigh"/>
@@ -125,7 +114,7 @@
       <limit lower="${-pi}" upper="${pi}" effort="0" velocity="100.0"/>
       <dynamics damping="0.001" friction="0.0"/>
     </joint>
-    <xacro:flat_link name="${prefix}${side}_rear_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link_rear"/>
+    <xacro:flat_link name="${prefix}${side}_rear_shin" length="${L2}" w="${shin_w}" mass="${m_shin}" material="aze_link_rear" mesh="rear_shin.stl"/>
 
     <!-- wheel motor stator, bolted to the rear shin's foot pad -->
     <joint name="${prefix}${side}_wheel_motor_joint" type="fixed">
@@ -155,15 +144,11 @@
       <limit effort="0.8" velocity="30.0"/>
     </joint>
     <link name="${prefix}${side}_wheel">
+      <!-- tyre + rim + 5-spoke disc; disc on the outer side (right side turned 180 deg about z) -->
       <visual>
-        <origin rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${wheel_r}" length="${wheel_w}"/></geometry>
+        <origin rpy="0 0 ${pi*(1-sy)/2}"/>
+        <geometry><mesh filename="package://aze_models/base/wheeled_biped/meshes/wheel.stl"/></geometry>
         <material name="aze_tyre"/>
-      </visual>
-      <visual>
-        <origin xyz="0 ${sy*(wheel_w/2 + 0.001)} 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="0.040" length="0.002"/></geometry>
-        <material name="aze_alu"/>
       </visual>
       <collision>
         <origin rpy="${pi/2} 0 0"/>
