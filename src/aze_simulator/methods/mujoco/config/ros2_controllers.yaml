@@ -1,0 +1,32 @@
+# Controllers for wheeled_biped in MuJoCo (the real robot will use the same set, step 17).
+# Interfaces: aze_models/base/wheeled_biped/urdf/wheeled_biped.ros2_control.xacro
+controller_manager:
+  ros__parameters:
+    update_rate: 1000            # Hz, same as the physics step
+    use_sim_time: true
+
+joint_state_broadcaster:         # all joint angles -> /joint_states (RViz, TF)
+  ros__parameters:
+    type: joint_state_broadcaster/JointStateBroadcaster
+
+imu_sensor_broadcaster:          # -> /imu_sensor_broadcaster/imu
+  ros__parameters:
+    type: imu_sensor_broadcaster/IMUSensorBroadcaster
+    sensor_name: imu_sensor
+    frame_id: imu_link
+
+hip_position_controller:         # /hip_position_controller/commands  [lf, lr, rf, rr] rad, 0 = standing
+  ros__parameters:
+    type: position_controllers/JointGroupPositionController
+    joints:
+      - left_front_hip_joint
+      - left_rear_hip_joint
+      - right_front_hip_joint
+      - right_rear_hip_joint
+
+wheel_effort_controller:         # /wheel_effort_controller/commands  [left, right] N m
+  ros__parameters:
+    type: effort_controllers/JointGroupEffortController
+    joints:
+      - left_wheel_joint
+      - right_wheel_joint

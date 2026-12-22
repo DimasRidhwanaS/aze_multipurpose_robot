@@ -17,9 +17,10 @@
 
   <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.leg.xacro"/>
   <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.gazebo.xacro"/>
+  <xacro:include filename="$(find aze_models)/base/wheeled_biped/urdf/wheeled_biped.ros2_control.xacro"/>
 
   <!-- stand_h: hip axis height above the wheel axle in the standing pose (all joints = 0) -->
-  <xacro:macro name="wheeled_biped" params="prefix:='' stand_h:=0.210 sim:=none">
+  <xacro:macro name="wheeled_biped" params="prefix:='' stand_h:=0.210 sim:=none mujoco_model:='' sim_headless:=false">
 
     <!-- ===== Dimensions ===== -->
     <xacro:property name="hip_x"        value="0.045"/>
@@ -164,9 +165,27 @@
     <xacro:wheeled_biped_leg prefix="${prefix}" side="left"  sy="1"  hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
     <xacro:wheeled_biped_leg prefix="${prefix}" side="right" sy="-1" hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
 
+    <!-- ===== IMU (ESP32 board; at base_link until its real position is measured) ===== -->
+    <joint name="${prefix}imu_joint" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}imu_link"/>
+      <origin xyz="0 0 0"/>
+    </joint>
+    <link name="${prefix}imu_link"/>
+
     <!-- ===== Simulator extras ===== -->
     <xacro:if value="${sim == 'gazebo'}">
       <xacro:wheeled_biped_gazebo prefix="${prefix}" stand_h="${stand_h}"/>
+    </xacro:if>
+    <xacro:if value="${sim == 'mujoco'}">
+      <xacro:wheeled_biped_ros2_control prefix="${prefix}" plugin="mujoco_ros2_control/MujocoSystemInterface">
+        <hardware_params>
+          <param name="mujoco_model">${mujoco_model}</param>
+          <param name="headless">${str(sim_headless).lower()}</param>
+          <!-- sensor cameras come later through the camera plugin; don't publish the viewer's camera -->
+          <param name="auto_register_cameras">false</param>
+        </hardware_params>
+      </xacro:wheeled_biped_ros2_control>
     </xacro:if>
 
   </xacro:macro>

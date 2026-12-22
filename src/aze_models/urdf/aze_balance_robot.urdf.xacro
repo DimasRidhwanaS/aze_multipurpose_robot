@@ -21,7 +21,9 @@
   <xacro:arg name="lidar"   default="3d"/>
   <xacro:arg name="camera"  default="true"/>
   <xacro:arg name="stand_h" default="0.210"/>
-  <xacro:arg name="sim"     default="none"/>   <!-- none | gazebo (legs fixed, drives as a cart) | mujoco -->
+  <xacro:arg name="sim"     default="none"/>
+  <xacro:arg name="mujoco_model" default=""/>       <!-- sim:=mujoco: path of the generated MuJoCo model -->
+  <xacro:arg name="sim_headless" default="false"/>  <!-- sim:=mujoco: no viewer window -->   <!-- none | gazebo (legs fixed, drives as a cart) | mujoco -->
   <!-- the base file builds itself only when used on its own -->
   <xacro:arg name="standalone" default="false"/>
 
@@ -31,7 +33,8 @@
   <xacro:include filename="$(find aze_models)/sensors/camera/realsense_d435i/urdf/realsense_d435i.xacro"/>
 
   <!-- ===== Base ===== -->
-  <xacro:wheeled_biped stand_h="$(arg stand_h)" sim="$(arg sim)"/>
+  <xacro:wheeled_biped stand_h="$(arg stand_h)" sim="$(arg sim)"
+                       mujoco_model="$(arg mujoco_model)" sim_headless="$(arg sim_headless)"/>
 
   <!-- ===== Lidar mast =====
        Top deck is at z 0.046-0.048 (base_link), the Jetson + heatsink reach z ~0.078.

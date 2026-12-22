@@ -7,8 +7,13 @@ masses, meshes and colours are copied over. MuJoCo then adds what URDF can't say
   - a floating base (free joint), so the robot can fall over, drive and jump
   - leg loop closure: each front shin's end is pinned to the wheel axle
     (an equality "connect" constraint), so the leg is a real five-bar
-  - hip motors: unpowered by default (torque inputs, 0 = limp, the legs fold under the
-    body's weight); --hold-legs makes them hold the standing pose instead
+  - motors, two cases:
+      * the URDF has a <ros2_control> block (sim:=mujoco): one MuJoCo actuator per commanded
+        joint, named exactly like the joint, as mujoco_ros2_control needs it:
+        position command -> <position> (the motor driver's PD), effort -> <motor>
+      * no <ros2_control> (plain viewer): hips unpowered (torque sliders, legs fold);
+        --hold-legs makes them hold the standing pose
+  - an IMU (site 'imu_sensor' on imu_link + quat/gyro/accel sensors)
   - a floor, light and camera
 
 Two ways to run it:
@@ -30,8 +35,12 @@ import xml.etree.ElementTree as ET
 # ------------------------------------------------------------------ settings
 TIMESTEP = 0.001          # s, 1 kHz physics (balance loop rate on the ESP32 is ~500 Hz-1 kHz)
 DROP = 0.002              # m, start this far above the floor
+STAND_LIFT = 0.15         # m, --test-stand: body fixed this high, so the wheels hang free
 HIP_KP = 40.0             # N m / rad, --hold-legs position actuators (placeholder until ros2_control, step 9c)
 HIP_KV = 0.6              # N m s / rad
+# The floating base joint name mujoco_ros2_control looks for (odom_free_joint_name default).
+FREE_JOINT = 'floating_base_joint'
+IMU_LINK, IMU_SITE = 'imu_link', 'imu_sensor'
 # Loop closure: front-shin tip (in the front shin frame) meets the wheel axle.
 # Must match L2 in wheeled_biped.leg.xacro.
 SHIN_TIP = (0.150, 0.0, 0.0)
@@ -90,7 +99,7 @@ def resolve_mesh(uri):
 
 
 # ------------------------------------------------------------------ converter
-def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False):
+def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False):
     robot = ET.fromstring(urdf_xml)
     name = model_name or robot.get('name', 'robot')
 
@@ -181,6 +190,9 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False):
             el = ET.SubElement(body, 'inertial', pos=fmt(xyz), mass=inert.find('mass').get('value'),
                                fullinertia=fmt([g('ixx'), g('iyy'), g('izz'), g('ixy'), g('ixz'), g('iyz')]))
             set_pose(el, [0, 0, 0], quat)   # pos is required on <inertial>, set above
+        if link_name.endswith(IMU_LINK):
+            ET.SubElement(body, 'site', name=link_name[:-len(IMU_LINK)] + IMU_SITE, size='0.006',
+                          rgba='1 0.5 0 1', group='4')
         for i, v in enumerate(link.findall('visual')):
             add_geom(body, v, 'visual', link_name, i)
         for i, c in enumerate(link.findall('collision')):
@@ -210,8 +222,10 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False):
             fill_body(cb, child)
 
     # The URDF root (base_footprint) sits on the floor; the floating body starts there.
-    base = ET.SubElement(world, 'body', name=root, pos=fmt([0, 0, DROP]))
-    ET.SubElement(base, 'freejoint', name='root')
+    # test_stand: no free joint, the body is bolted in the air (bench test of the legs)
+    base = ET.SubElement(world, 'body', name=root, pos=fmt([0, 0, STAND_LIFT if test_stand else DROP]))
+    if not test_stand:
+        ET.SubElement(base, 'freejoint', name=FREE_JOINT)
     ET.SubElement(base, 'site', name=f'{root}_site', size='0.005')
     fill_body(base, root)
 
@@ -232,7 +246,25 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False):
     # hold_legs: position actuators holding the standing pose (all joints at 0).
     # ros2_control takes over the motors in step 9c.
     act = ET.SubElement(mj, 'actuator')
-    for j in joints:
+    joint_el = {j.get('name'): j for j in joints}
+    rc = robot.find('ros2_control')
+    for jc in (rc.findall('joint') if rc is not None else []):
+        jn = jc.get('name')
+        cmds = [c.get('name') for c in jc.findall('command_interface')]
+        if not cmds:
+            continue                                   # state only (knees)
+        lim = joint_el[jn].find('limit')
+        effort = float(lim.get('effort', 0)) if lim is not None and lim.get('effort') else 0
+        rng = f'{-effort:g} {effort:g}' if effort else '-100 100'
+        if cmds == ['position']:
+            ET.SubElement(act, 'position', name=jn, joint=jn, kp=str(HIP_KP), kv=str(HIP_KV), forcerange=rng)
+        elif cmds == ['velocity']:
+            ET.SubElement(act, 'velocity', name=jn, joint=jn, kv='1.0', forcerange=rng)
+        elif cmds == ['effort']:
+            ET.SubElement(act, 'motor', name=jn, joint=jn, gear='1', ctrlrange=rng)
+        else:
+            raise ValueError(f'{jn}: command interfaces {cmds} not supported')
+    for j in (joints if rc is None else []):
         jn = j.get('name')
         if jn.endswith('hip_joint') and j.get('type') == 'revolute':
             lim = j.find('limit')
@@ -245,7 +277,15 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False):
                 ET.SubElement(act, 'motor', name=jn.replace('_joint', '_motor'), joint=jn,
                               gear='1', ctrlrange=rng)
 
-    # Wheel/body contacts with the floor: the robot geoms are all in the collision class above.
+    # IMU: names follow mujoco_ros2_control (<sensor>_quat, _gyro, _accel)
+    imu_sites = [l[:-len(IMU_LINK)] + IMU_SITE for l in links if l.endswith(IMU_LINK)]
+    if imu_sites:
+        sens = ET.SubElement(mj, 'sensor')
+        for site in imu_sites:
+            ET.SubElement(sens, 'framequat', name=f'{site}_quat', objtype='site', objname=site)
+            ET.SubElement(sens, 'gyro', name=f'{site}_gyro', site=site)
+            ET.SubElement(sens, 'accelerometer', name=f'{site}_accel', site=site)
+
     ET.indent(mj, space='  ')
     header = ('<!-- Generated by aze_simulator mujoco_model.py from the robot URDF. Do not edit:\n'
               f'     change the xacro instead. Leg loops closed: {loops}. -->\n')
@@ -300,16 +340,20 @@ def main():
     ap.add_argument('--out', default=os.path.expanduser('~/.ros/aze_simulator/mujoco/robot.xml'))
     ap.add_argument('--name', help='model name (default: the URDF robot name)')
     ap.add_argument('--view', action='store_true', help='open the MuJoCo viewer afterwards')
+    ap.add_argument('--test-stand', action='store_true',
+                    help='body fixed in the air, wheels free (bench test of the legs)')
     ap.add_argument('--hold-legs', action='store_true',
                     help='hip motors hold the standing pose (default: unpowered, the legs fold)')
     args, _ = ap.parse_known_args()   # ignore the --ros-args launch adds
 
     urdf = open(args.urdf).read() if args.urdf else read_robot_description()
-    xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs)
+    xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs, test_stand=args.test_stand)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w') as f:
         f.write(xml)
-    print(f"wrote {args.out} ({loops} leg loops closed, hip motors {'holding the standing pose' if args.hold_legs else 'unpowered'})", flush=True)
+    motors = ('ros2_control' if '<ros2_control' in urdf else
+              'holding the standing pose' if args.hold_legs else 'unpowered')
+    print(f'wrote {args.out} ({loops} leg loops closed, motors: {motors})', flush=True)
     if args.view:
         sys.exit(open_viewer(args.out))
 

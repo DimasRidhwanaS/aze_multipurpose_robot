@@ -32,9 +32,9 @@ ARGS = [
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
-    ('hold_legs', 'false', 'MuJoCo, before ros2_control: hip motors hold the standing pose (default: unpowered, legs fold)'),
+    ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
-    ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true simulator:=gazebo)'),
+    ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
     ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
 ]
@@ -47,15 +47,20 @@ def robot_description(context):
         raise RuntimeError(f"robot '{robot}' not found: no {path}")
     mappings = {k: LaunchConfiguration(k).perform(context) for k in ('lidar', 'camera')}
     if LaunchConfiguration('use_sim').perform(context) == 'true':
-        mappings['sim'] = LaunchConfiguration('simulator').perform(context)
+        simulator = LaunchConfiguration('simulator').perform(context)
+        mappings['sim'] = simulator
+        if simulator == 'mujoco':
+            # where aze_simulator's MuJoCo launch writes the model; the hardware plugin loads it
+            mappings['mujoco_model'] = os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{robot}.xml')
+            mappings['sim_headless'] = str(LaunchConfiguration('sim_gui').perform(context) != 'true').lower()
     return xacro.process_file(path, mappings=mappings).toxml()
 
 
 def launch_setup(context):
     use_sim = LaunchConfiguration('use_sim').perform(context) == 'true'
     simulator = LaunchConfiguration('simulator').perform(context)
-    # the simulator provides the clock and joint states (MuJoCo joins in step 9c)
-    sim_drives = use_sim and simulator == 'gazebo'
+    # the simulator provides the clock and joint states
+    sim_drives = use_sim
     use_sim_time = sim_drives or LaunchConfiguration('use_sim_time').perform(context) == 'true'
     rviz_file = os.path.join(get_package_share_directory('aze_interface'), 'rviz', 'main.rviz')
     actions = []
@@ -65,7 +70,7 @@ def launch_setup(context):
             launch_arguments={'simulator': LaunchConfiguration('simulator').perform(context),
                               'world': LaunchConfiguration('world').perform(context),
                               'gui': LaunchConfiguration('sim_gui').perform(context),
-                              'hold_legs': LaunchConfiguration('hold_legs').perform(context),
+                              'test_stand': LaunchConfiguration('test_stand').perform(context),
                               'name': LaunchConfiguration('robot').perform(context)}.items(),
         ))
     return actions + [

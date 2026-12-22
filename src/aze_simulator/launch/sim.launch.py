@@ -16,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
-PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'hold_legs']
+PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'test_stand']
 
 
 def launch_setup(context):
@@ -40,6 +40,6 @@ def generate_launch_description():
         DeclareLaunchArgument('y', default_value='0.0'),
         DeclareLaunchArgument('z', default_value='0.01'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
-        DeclareLaunchArgument('hold_legs', default_value='false', description='MuJoCo: hip motors hold the standing pose'),
+        DeclareLaunchArgument('test_stand', default_value='false', description='MuJoCo: body fixed in the air'),
         OpaqueFunction(function=launch_setup),
     ])

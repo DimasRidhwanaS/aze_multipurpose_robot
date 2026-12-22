@@ -1,39 +1,63 @@
-"""MuJoCo method: build the MuJoCo model from /robot_description and open the viewer.
+"""MuJoCo method: leg, balance and jump control on the real five-bar legs.
 
-Used for leg, balance and jump control: the legs are real five-bars here (loops closed).
-Step 9b: viewer only. Motors unpowered by default, so the legs fold and the robot falls,
-like the real one switched off. hold_legs:=true makes the hips hold the standing pose
-(it still tips over: nothing balances it yet). ros2_control comes in step 9c.
+  1. mujoco_model.py reads /robot_description (built with sim:=mujoco, so it has the
+     <ros2_control> block) and writes the MuJoCo model, legs' loops closed.
+  2. Then mujoco_ros2_control's ros2_control_node runs MuJoCo as the robot's hardware
+     (viewer included, /clock published) and the controllers are started:
+       joint_state_broadcaster   -> /joint_states
+       imu_sensor_broadcaster    -> /imu_sensor_broadcaster/imu
+       hip_position_controller   <- /hip_position_controller/commands   (4 hips, rad)
+       wheel_effort_controller   <- /wheel_effort_controller/commands   (2 wheels, N m)
 
 Normally started by aze_interface main.launch.py use_sim:=true simulator:=mujoco, which
-also starts robot_state_publisher. The model is written to ~/.ros/aze_simulator/mujoco/.
+starts robot_state_publisher and passes the model path to the xacro (mujoco_model) so
+the hardware plugin finds it. The model is written to ~/.ros/aze_simulator/mujoco/<name>.xml.
 """
 import os
 
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, Shutdown
+from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+CONTROLLERS = ['joint_state_broadcaster', 'imu_sensor_broadcaster',
+               'hip_position_controller', 'wheel_effort_controller']
+
+
+def model_path(name):
+    return os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{name}.xml')
 
 
 def launch_setup(context):
     name = LaunchConfiguration('name').perform(context)
-    out = os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{name}.xml')
-    args = ['--out', out, '--name', name]
-    if LaunchConfiguration('hold_legs').perform(context) == 'true':
-        args.append('--hold-legs')
-    if LaunchConfiguration('gui').perform(context) == 'true':
-        args.append('--view')
-    return [Node(package='aze_simulator', executable='mujoco_model.py', arguments=args, output='screen')]
+    config = os.path.join(get_package_share_directory('aze_simulator'),
+                          'methods', 'mujoco', 'config', 'ros2_controllers.yaml')
+
+    build_model = Node(package='aze_simulator', executable='mujoco_model.py',
+                       arguments=['--out', model_path(name), '--name', name]
+                       + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else []),
+                       output='screen')
+
+    ros2_control = Node(package='mujoco_ros2_control', executable='ros2_control_node',
+                        parameters=[config, {'use_sim_time': True}],
+                        output='screen', emulate_tty=True, on_exit=Shutdown())
+    spawner = Node(package='controller_manager', executable='spawner',
+                   arguments=CONTROLLERS + ['--param-file', config, '--controller-manager-timeout', '60'],
+                   parameters=[{'use_sim_time': True}], output='screen')
+
+    return [build_model,
+            RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner]))]
 
 
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='true', description='Open the MuJoCo viewer'),
         DeclareLaunchArgument('name', default_value='aze_robot', description='Model name'),
-        DeclareLaunchArgument('hold_legs', default_value='false',
-                              description='Hip motors hold the standing pose (default: unpowered)'),
-        # accepted so sim.launch.py can pass the same arguments to every method; not used yet
+        DeclareLaunchArgument('test_stand', default_value='false',
+                              description='Body fixed in the air, wheels free (bench test of the legs)'),
+        # accepted so sim.launch.py can pass the same arguments to every method; not used here
         DeclareLaunchArgument('world', default_value='flat'),
         DeclareLaunchArgument('x', default_value='0.0'),
         DeclareLaunchArgument('y', default_value='0.0'),

@@ -8,6 +8,7 @@ install(DIRECTORY launch methods
 )
 
 install(PROGRAMS methods/mujoco/scripts/mujoco_model.py
+  methods/mujoco/scripts/leg_demo.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

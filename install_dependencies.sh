@@ -43,6 +43,13 @@ APT_PACKAGES=(
   ros-jazzy-mujoco-vendor
   ros-jazzy-rclpy
   ros-jazzy-std-msgs
+  # aze_simulator: ros2_control in MuJoCo
+  ros-jazzy-mujoco-ros2-control
+  ros-jazzy-controller-manager
+  ros-jazzy-joint-state-broadcaster
+  ros-jazzy-imu-sensor-broadcaster
+  ros-jazzy-position-controllers
+  ros-jazzy-effort-controllers
 )
 
 # ---------------------------------------------------------------- checks
