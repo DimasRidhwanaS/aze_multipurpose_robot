@@ -39,6 +39,10 @@ APT_PACKAGES=(
   # aze_simulator: Gazebo Harmonic + bridge
   ros-jazzy-ros-gz-sim
   ros-jazzy-ros-gz-bridge
+  # aze_simulator: MuJoCo (model builder + viewer)
+  ros-jazzy-mujoco-vendor
+  ros-jazzy-rclpy
+  ros-jazzy-std-msgs
 )
 
 # ---------------------------------------------------------------- checks

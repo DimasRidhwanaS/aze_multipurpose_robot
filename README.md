@@ -69,7 +69,8 @@ source install/setup.bash
 
 ```bash
 ros2 launch aze_interface main.launch.py                 # robot in RViz
-ros2 launch aze_interface main.launch.py use_sim:=true   # in Gazebo
+ros2 launch aze_interface main.launch.py use_sim:=true   # in Gazebo (driving, sensors, navigation)
+ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco   # in MuJoCo (leg control)
 ```
 
 ## Layout

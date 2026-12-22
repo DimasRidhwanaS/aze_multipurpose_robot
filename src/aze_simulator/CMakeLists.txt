@@ -7,4 +7,8 @@ install(DIRECTORY launch methods
   DESTINATION share/${PROJECT_NAME}
 )
 
+install(PROGRAMS methods/mujoco/scripts/mujoco_model.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

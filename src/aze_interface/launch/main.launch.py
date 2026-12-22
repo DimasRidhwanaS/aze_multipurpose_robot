@@ -3,6 +3,7 @@
     ros2 launch aze_interface main.launch.py
     ros2 launch aze_interface main.launch.py robot:=aze_balance_robot lidar:=2d camera:=false
     ros2 launch aze_interface main.launch.py use_sim:=true                      (Gazebo)
+    ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco    (MuJoCo)
 
 What runs now: the robot description (robot_state_publisher), standing-pose joint states,
 RViz, and with use_sim:=true Gazebo with the robot spawned in it (sim clock on).
@@ -31,8 +32,9 @@ ARGS = [
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
-    ('gz_gui', 'true', 'Open the Gazebo window, used with simulator:=gazebo'),
-    ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
+    ('hold_legs', 'false', 'MuJoCo, before ros2_control: hip motors hold the standing pose (default: unpowered, legs fold)'),
+    ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
+    ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true simulator:=gazebo)'),
     ('rviz', 'true', 'Open RViz'),
     ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
 ]
@@ -51,7 +53,10 @@ def robot_description(context):
 
 def launch_setup(context):
     use_sim = LaunchConfiguration('use_sim').perform(context) == 'true'
-    use_sim_time = use_sim or LaunchConfiguration('use_sim_time').perform(context) == 'true'
+    simulator = LaunchConfiguration('simulator').perform(context)
+    # the simulator provides the clock and joint states (MuJoCo joins in step 9c)
+    sim_drives = use_sim and simulator == 'gazebo'
+    use_sim_time = sim_drives or LaunchConfiguration('use_sim_time').perform(context) == 'true'
     rviz_file = os.path.join(get_package_share_directory('aze_interface'), 'rviz', 'main.rviz')
     actions = []
     if use_sim:
@@ -59,7 +64,8 @@ def launch_setup(context):
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_simulator'), 'launch', 'sim.launch.py')),
             launch_arguments={'simulator': LaunchConfiguration('simulator').perform(context),
                               'world': LaunchConfiguration('world').perform(context),
-                              'gui': LaunchConfiguration('gz_gui').perform(context),
+                              'gui': LaunchConfiguration('sim_gui').perform(context),
+                              'hold_legs': LaunchConfiguration('hold_legs').perform(context),
                               'name': LaunchConfiguration('robot').perform(context)}.items(),
         ))
     return actions + [
@@ -74,7 +80,7 @@ def launch_setup(context):
             executable='joint_state_publisher',
             parameters=[{'use_sim_time': use_sim_time}],
             # in sim the simulator publishes the joint states
-            condition=IfCondition(str(LaunchConfiguration('joint_states').perform(context) == 'true' and not use_sim).lower()),
+            condition=IfCondition(str(LaunchConfiguration('joint_states').perform(context) == 'true' and not sim_drives).lower()),
         ),
         Node(
             package='rviz2',
