@@ -13,7 +13,7 @@ balance) and shared messages live in their own repos and are pulled into
 ```bash
 git clone https://github.com/DimasRidhwanaS/aze_multipurpose_robot.git
 cd aze_multipurpose_robot
-vcs import src < aze.repos      # aze_msgs, aze_jump_feature, aze_balance_feature
+vcs import src < aze.repos      # aze_msgs, jump and balance features, micro-ROS agent
 ```
 
 `aze.repos` lists the repos pulled into `src/`. Each stays its own git repo: commit and
@@ -89,6 +89,23 @@ In Gazebo, localization (EKF + AMCL) and Nav2 start too: send a goal with RViz "
 
 Each robot's settings are in `src/aze_interface/config/<robot>/` (`common.yaml`, `hardware.yaml`,
 `localization.yaml`, `navigation.yaml`, `features.yaml`).
+
+### Real robot
+
+Without `use_sim`, `main.launch.py` connects the real robot through `hardware.launch.py`: the
+micro-ROS agent talks to the ESP32 over USB serial, and relays copy the firmware's topics to the
+names the rest of the stack uses. Port, baud rate and topic pairs are in
+`config/<robot>/esp32.yaml`.
+
+Not tested yet (no ESP32), so it is off by default:
+
+```bash
+ros2 launch aze_interface main.launch.py                         # no robot: standing pose in RViz
+ros2 launch aze_interface main.launch.py use_hardware:=true      # real robot (ESP32 on /dev/ttyUSB0)
+ros2 launch aze_interface main.launch.py use_hardware:=true device:=/dev/ttyACM0
+```
+
+The serial port needs your user in the `dialout` group (`sudo usermod -aG dialout $USER`, then log in again).
 
 ### Features
 

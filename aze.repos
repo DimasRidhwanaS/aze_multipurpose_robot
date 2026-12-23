@@ -16,3 +16,8 @@ repositories:
     type: git
     url: https://github.com/DimasRidhwanaS/aze_balance_feature.git
     version: main
+  # third-party code not released as apt packages for Jazzy
+  external/micro_ros_agent:     # PC side of the ESP32 link (hardware.launch.py)
+    type: git
+    url: https://github.com/micro-ROS/micro-ROS-Agent.git
+    version: jazzy

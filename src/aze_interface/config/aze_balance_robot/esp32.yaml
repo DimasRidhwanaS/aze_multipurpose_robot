@@ -1,0 +1,20 @@
+# aze_balance_robot: the ESP32 link, started by aze_interface hardware.launch.py.
+#
+# The ESP32 runs micro-ROS (balance loop, motors, IMU) and talks to the PC over USB serial
+# through the micro-ROS agent. Its topics keep the firmware's own names; each relay below copies
+# one to the name the rest of the stack uses (the same names as in the simulators).
+#
+# EDIT the firmware names (left side) to match the firmware.
+
+micro_ros_agent:
+  transport: serial
+  device: /dev/ttyUSB0          # or /dev/ttyACM0; better: a /dev/serial/by-id/... path
+  baudrate: 115200              # must match the firmware's transport setting
+  verbosity: 4                  # 0 silent .. 6 debug
+
+# firmware topic  ->  stack topic   (direction follows the data)
+relays:
+  - {from: /esp32/odom,         to: /odom}          # wheel odometry   -> EKF
+  - {from: /esp32/imu,          to: /imu/data}      # IMU              -> EKF
+  - {from: /esp32/joint_states, to: /joint_states}  # hips, knees, wheels -> robot_state_publisher
+  - {from: /cmd_vel,            to: /esp32/cmd_vel} # Nav2 / teleop    -> balance loop

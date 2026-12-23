@@ -7,7 +7,8 @@
 
 Each robot has a config folder, aze_interface/config/<robot>/:
     common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
-    hardware.yaml       ros2_control controllers (MuJoCo now, the real robot in step 17)
+    hardware.yaml       ros2_control controllers (MuJoCo)
+    esp32.yaml          the real robot's ESP32 link: serial port, topic relays (hardware.launch.py)
     localization.yaml   odom EKF, AMCL (aze_localization)
     navigation.yaml     Nav2 (aze_navigation)
     features.yaml       which features to start (features.launch.py)
@@ -15,12 +16,13 @@ Each robot has a config folder, aze_interface/config/<robot>/:
 Launch arguments override common.yaml; an empty argument means "use the config".
 
 What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
-Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, standing-pose
-joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
+Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, the real robot
+(use_hardware): the ESP32 link via hardware.launch.py, or with use_hardware:=false the
+standing-pose joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
 when there is a map and a lidar, AMCL (map -> odom). Navigation (use_navigation): Nav2, when
 AMCL runs; send goals with RViz "2D Goal Pose".
 Features (use_features): jump, balance, ... from their own repos, via features.launch.py.
-Later steps add the hardware link.
+Later steps add the real sensor drivers.
 """
 import os
 
@@ -50,6 +52,8 @@ ARGS = [
     ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
+    ('use_hardware', 'false', 'Without a simulator: connect the real robot (hardware.launch.py, ESP32 via micro-ROS). Not tested yet: no ESP32'),
+    ('device', '', 'ESP32 serial port (default: config/<robot>/esp32.yaml)'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
     ('joint_states', 'true', 'Publish the standing pose when no simulator or robot does (ignored with use_sim:=true)'),
@@ -124,21 +128,29 @@ def launch_setup(context):
                               'controllers': os.path.join(folder, 'hardware.yaml'),
                               'name': robot}.items(),
         ))
+    hardware = not use_sim and arg(context, 'use_hardware') == 'true'
+    if hardware:
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_interface'), 'launch', 'hardware.launch.py')),
+            launch_arguments={'robot': robot, 'device': arg(context, 'device')}.items(),
+        ))
     fixed_frame = common['frames']['base']
     mujoco = use_sim and arg(context, 'simulator') == 'mujoco'
     if mujoco and arg(context, 'use_localization') == 'true':
         # MuJoCo is for leg control: no wheel odometry or lidar there, so nothing to localize with
         actions.append(LogInfo(msg='Localization and navigation off in MuJoCo (leg control only).'))
+    elif not use_sim and not hardware and arg(context, 'use_localization') == 'true':
+        actions.append(LogInfo(msg='Localization and navigation off: no simulator or robot (use_sim:=true or use_hardware:=true).'))
     elif arg(context, 'use_localization') == 'true':
         map_file = find_map(context)
         lidar = str(common['description']['lidar'])
         amcl = bool(map_file) and lidar in ('3d', '2d')
         if not amcl:
             actions.append(LogInfo(msg='AMCL off: needs a map (map:=...) and a lidar. Running the odom EKF only.'))
-        # odom exists only when wheel odometry comes in: Gazebo now, the real robot in step 17
+        # odom exists only when wheel odometry comes in: from Gazebo or the real robot
         if amcl:
             fixed_frame = common['frames']['map']
-        elif use_sim:
+        elif use_sim or hardware:
             fixed_frame = common['frames']['odom']
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
@@ -173,7 +185,8 @@ def launch_setup(context):
             package='joint_state_publisher',
             executable='joint_state_publisher',
             parameters=[{'use_sim_time': use_sim_time}],
-            condition=IfCondition(str(arg(context, 'joint_states') == 'true' and not use_sim).lower()),
+            # the standing pose, only when nothing else publishes joint states
+            condition=IfCondition(str(arg(context, 'joint_states') == 'true' and not use_sim and not hardware).lower()),
         ),
         Node(
             package='rviz2',
