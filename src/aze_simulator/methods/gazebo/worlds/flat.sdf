@@ -2,7 +2,7 @@
 <!--
   flat: flat floor inside an 8 x 8 m walled room with three boxes (static).
   Gives the lidar and camera something to see. Its AMCL map, maps/flat.yaml, is made from this file:
-    scripts/world_to_map.py worlds/flat.sdf --out maps/flat        (run again after editing)
+    scripts/world_to_map.py, output maps/flat (run it again after editing this world)
 -->
 <sdf version="1.9">
   <world name="flat">
