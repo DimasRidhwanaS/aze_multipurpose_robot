@@ -13,6 +13,7 @@
   <exec_depend>aze_simulator</exec_depend>
   <exec_depend>aze_localization</exec_depend>
   <exec_depend>aze_navigation</exec_depend>
+  <exec_depend>aze_safety</exec_depend>
   <exec_depend>topic_tools</exec_depend>
   <!-- micro_ros_agent: source only, from aze.repos (src/external); not listed so rosdep works without it -->
   <exec_depend>xacro</exec_depend>

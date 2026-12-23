@@ -20,7 +20,7 @@ def launch_setup(context):
     path = os.path.join(get_package_share_directory('aze_navigation'), 'methods', method, 'launch', f'{method}.launch.py')
     if not os.path.isfile(path):
         raise RuntimeError(f"navigation method '{method}' not available: no {path}")
-    args = {'lidar': get('lidar'), 'use_sim_time': get('use_sim_time')}
+    args = {'lidar': get('lidar'), 'use_sim_time': get('use_sim_time'), 'cmd_vel_topic': get('cmd_vel_topic')}
     if get('params_file'):
         args['params_file'] = get('params_file')
     return [IncludeLaunchDescription(PythonLaunchDescriptionSource(path), launch_arguments=args.items())]
@@ -31,6 +31,7 @@ def generate_launch_description():
         DeclareLaunchArgument('method', default_value='nav2', description='nav2'),
         DeclareLaunchArgument('params_file', default_value='', description="Robot's navigation.yaml (default: the method's own)"),
         DeclareLaunchArgument('lidar', default_value='3d', description='3d | 2d'),
+        DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel', description='Where Nav2 sends commands'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=launch_setup),
     ])

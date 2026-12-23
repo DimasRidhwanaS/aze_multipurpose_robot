@@ -69,6 +69,8 @@ APT_PACKAGES=(
   ros-jazzy-nav2-costmap-2d
   ros-jazzy-nav2-navfn-planner
   ros-jazzy-nav2-regulated-pure-pursuit-controller
+  # aze_safety
+  ros-jazzy-nav2-collision-monitor
   # aze_interface hardware link (micro_ros_agent itself is source, from aze.repos)
   ros-jazzy-topic-tools
   ros-jazzy-micro-ros-msgs

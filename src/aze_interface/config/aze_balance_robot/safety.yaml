@@ -1,0 +1,60 @@
+# aze_balance_robot: safety (aze_safety). Starts from the package's safety.yaml.
+#
+#   commands (Nav2, later teleop)  -> /cmd_vel_request
+#   collision_monitor: slows / stops near obstacles, straight from the lidar -> /cmd_vel_monitored
+#   safety_gate: e-stop (/e_stop) and command timeout                       -> /cmd_vel (wheels)
+#
+# Obstacle sources: the launch keeps the one that matches the fitted lidar.
+# Zones are circles around base_footprint (robot radius 0.18 m).
+
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    cmd_vel_in_topic: /cmd_vel_request
+    cmd_vel_out_topic: /cmd_vel_monitored
+    state_topic: /safety/collision_state
+    transform_tolerance: 0.2
+    source_timeout: 1.0             # lidar silent this long -> stop
+    base_shift_correction: true
+    stop_pub_timeout: 2.0
+    polygons: [ApproachZone, SlowdownZone]
+    ApproachZone:                    # never drive INTO an obstacle: limits only the speed that would
+      type: circle                   # reach the body (+3 cm) within time_before_collision;
+      radius: 0.21                   # backing away or turning away is still allowed
+      action_type: approach
+      time_before_collision: 1.0
+      simulation_time_step: 0.05
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: /safety/stop_zone
+      enabled: true
+    SlowdownZone:                    # within 22 cm: 30 % speed
+      type: circle
+      radius: 0.40
+      action_type: slowdown
+      slowdown_ratio: 0.3
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: /safety/slowdown_zone
+      enabled: true
+    observation_sources: [lidar_3d, lidar_2d]   # the launch keeps the fitted one
+    lidar_3d:
+      type: pointcloud
+      topic: /lidar_3d/points
+      min_height: 0.05               # above the floor
+      max_height: 1.0
+      enabled: true
+    lidar_2d:
+      type: scan
+      topic: /lidar_2d/scan
+      enabled: true
+
+safety_gate:
+  ros__parameters:
+    timeout: 0.5                     # s without a command -> stop
+
+lifecycle_manager_safety:
+  ros__parameters:
+    autostart: true
+    node_names: [collision_monitor]

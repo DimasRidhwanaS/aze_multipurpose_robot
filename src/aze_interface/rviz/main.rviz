@@ -35,6 +35,18 @@ Visualization Manager:
       Color: 0; 255; 120
       Line Style: Billboards
       Line Width: 0.03
+    - Class: rviz_default_plugins/Polygon
+      Name: Safety stop zone
+      Enabled: true
+      Topic:
+        Value: /safety/stop_zone
+      Color: 255; 40; 40
+    - Class: rviz_default_plugins/Polygon
+      Name: Safety slowdown zone
+      Enabled: true
+      Topic:
+        Value: /safety/slowdown_zone
+      Color: 255; 170; 0
     - Class: rviz_default_plugins/Grid
       Name: Grid
       Enabled: true

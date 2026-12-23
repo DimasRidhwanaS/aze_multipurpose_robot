@@ -133,6 +133,7 @@ aze_multipurpose_robot/
     ├── aze_simulator/        methods/gazebo, methods/mujoco
     ├── aze_localization/     methods/odom_ekf, methods/amcl
     ├── aze_navigation/       methods/nav2
+    ├── aze_safety/           collision monitor, e-stop, command timeout
     ├── aze_msgs/             (aze.repos) shared messages
     ├── aze_jump_feature/     (aze.repos)
     └── aze_balance_feature/  (aze.repos)

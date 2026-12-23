@@ -11,6 +11,7 @@ Each robot has a config folder, aze_interface/config/<robot>/:
     esp32.yaml          the real robot's ESP32 link: serial port, topic relays (hardware.launch.py)
     localization.yaml   odom EKF, AMCL (aze_localization)
     navigation.yaml     Nav2 (aze_navigation)
+    safety.yaml         collision monitor, e-stop, command timeout (aze_safety)
     features.yaml       which features to start (features.launch.py)
     <feature>.yaml      each feature's parameters (jump.yaml, balance.yaml), from the feature repos
 Launch arguments override common.yaml; an empty argument means "use the config".
@@ -21,6 +22,8 @@ Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, t
 standing-pose joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
 when there is a map and a lidar, AMCL (map -> odom). Navigation (use_navigation): Nav2, when
 AMCL runs; send goals with RViz "2D Goal Pose".
+Safety (use_safety): collision monitor, e-stop (/e_stop) and command timeout in front of
+/cmd_vel; commands go to /cmd_vel_request. Off in MuJoCo, which has no /cmd_vel.
 Features (use_features): jump, balance, ... from their own repos, via features.launch.py.
 Later steps add the real sensor drivers.
 """
@@ -50,6 +53,7 @@ ARGS = [
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
     ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
     ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
+    ('use_safety', 'true', 'Collision monitor, e-stop and command timeout in front of /cmd_vel (aze_safety)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_hardware', 'false', 'Without a simulator: connect the real robot (hardware.launch.py, ESP32 via micro-ROS). Not tested yet: no ESP32'),
@@ -134,6 +138,16 @@ def launch_setup(context):
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_interface'), 'launch', 'hardware.launch.py')),
             launch_arguments={'robot': robot, 'device': arg(context, 'device')}.items(),
         ))
+    # safety sits between every command sender and the wheels (Gazebo or the real robot)
+    lidar = str(common['description']['lidar'])
+    safety = arg(context, 'use_safety') == 'true' and ((use_sim and arg(context, 'simulator') == 'gazebo') or hardware)
+    cmd_topic = '/cmd_vel_request' if safety else '/cmd_vel'
+    if safety:
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_safety'), 'launch', 'safety.launch.py')),
+            launch_arguments={'params_file': os.path.join(folder, 'safety.yaml'), 'lidar': lidar,
+                              'use_sim_time': str(use_sim_time).lower()}.items(),
+        ))
     fixed_frame = common['frames']['base']
     mujoco = use_sim and arg(context, 'simulator') == 'mujoco'
     if mujoco and arg(context, 'use_localization') == 'true':
@@ -143,7 +157,6 @@ def launch_setup(context):
         actions.append(LogInfo(msg='Localization and navigation off: no simulator or robot (use_sim:=true or use_hardware:=true).'))
     elif arg(context, 'use_localization') == 'true':
         map_file = find_map(context)
-        lidar = str(common['description']['lidar'])
         amcl = bool(map_file) and lidar in ('3d', '2d')
         if not amcl:
             actions.append(LogInfo(msg='AMCL off: needs a map (map:=...) and a lidar. Running the odom EKF only.'))
@@ -164,6 +177,7 @@ def launch_setup(context):
                 actions.append(IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'navigation.launch.py')),
                     launch_arguments={'params_file': os.path.join(folder, 'navigation.yaml'), 'lidar': lidar,
+                                      'cmd_vel_topic': cmd_topic,
                                       'use_sim_time': str(use_sim_time).lower()}.items(),
                 ))
             else:
