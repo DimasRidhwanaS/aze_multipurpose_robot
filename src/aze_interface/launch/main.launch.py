@@ -10,7 +10,8 @@ Each robot has a config folder, aze_interface/config/<robot>/:
     hardware.yaml       ros2_control controllers (MuJoCo now, the real robot in step 17)
     localization.yaml   odom EKF, AMCL (aze_localization)
     navigation.yaml     Nav2 (aze_navigation)
-  (jump and balance yaml are added in their steps)
+    features.yaml       which features to start (features.launch.py)
+    <feature>.yaml      each feature's parameters (jump.yaml, balance.yaml), from the feature repos
 Launch arguments override common.yaml; an empty argument means "use the config".
 
 What runs now: the robot description (robot_state_publisher), RViz, and with use_sim:=true
@@ -18,7 +19,8 @@ Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, s
 joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
 when there is a map and a lidar, AMCL (map -> odom). Navigation (use_navigation): Nav2, when
 AMCL runs; send goals with RViz "2D Goal Pose".
-Later steps add the hardware link, jump and balance.
+Features (use_features): jump, balance, ... from their own repos, via features.launch.py.
+Later steps add the hardware link.
 """
 import os
 
@@ -46,6 +48,7 @@ ARGS = [
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
     ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
     ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
+    ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
     ('rviz', 'true', 'Open RViz'),
@@ -122,13 +125,21 @@ def launch_setup(context):
                               'name': robot}.items(),
         ))
     fixed_frame = common['frames']['base']
-    if arg(context, 'use_localization') == 'true':
+    mujoco = use_sim and arg(context, 'simulator') == 'mujoco'
+    if mujoco and arg(context, 'use_localization') == 'true':
+        # MuJoCo is for leg control: no wheel odometry or lidar there, so nothing to localize with
+        actions.append(LogInfo(msg='Localization and navigation off in MuJoCo (leg control only).'))
+    elif arg(context, 'use_localization') == 'true':
         map_file = find_map(context)
         lidar = str(common['description']['lidar'])
         amcl = bool(map_file) and lidar in ('3d', '2d')
         if not amcl:
             actions.append(LogInfo(msg='AMCL off: needs a map (map:=...) and a lidar. Running the odom EKF only.'))
-        fixed_frame = common['frames']['map'] if amcl else common['frames']['odom']
+        # odom exists only when wheel odometry comes in: Gazebo now, the real robot in step 17
+        if amcl:
+            fixed_frame = common['frames']['map']
+        elif use_sim:
+            fixed_frame = common['frames']['odom']
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
             launch_arguments={'params_file': os.path.join(folder, 'localization.yaml'),
@@ -145,6 +156,11 @@ def launch_setup(context):
                 ))
             else:
                 actions.append(LogInfo(msg='Navigation off: needs AMCL (a map and a lidar).'))
+    if arg(context, 'use_features') == 'true':
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_interface'), 'launch', 'features.launch.py')),
+            launch_arguments={'robot': robot, 'use_sim_time': str(use_sim_time).lower()}.items(),
+        ))
     return actions + [
         Node(
             package='robot_state_publisher',

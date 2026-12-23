@@ -85,6 +85,24 @@ ros2 launch aze_interface main.launch.py use_sim:=true   # in Gazebo (driving, s
 ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco   # in MuJoCo (leg control)
 ```
 
+In Gazebo, localization (EKF + AMCL) and Nav2 start too: send a goal with RViz "2D Goal Pose".
+
+Each robot's settings are in `src/aze_interface/config/<robot>/` (`common.yaml`, `hardware.yaml`,
+`localization.yaml`, `navigation.yaml`, `features.yaml`).
+
+### Features
+
+Features (jump, balance) live in their own repos and are started by `features.launch.py`
+(included by `main.launch.py`; `use_features:=false` turns them off). Which ones start is set in
+`config/<robot>/features.yaml`. A feature that isn't cloned and built is skipped with a message.
+
+```bash
+ros2 launch aze_interface features.launch.py only:=jump    # one feature on its own
+```
+
+A feature package `aze_<name>_feature` must provide `launch/aze_<name>_feature.launch.py` taking
+`params_file` (its `config/<robot>/<name>.yaml`, or `''`), `use_sim_time` and `robot`.
+
 ## Layout
 
 ```

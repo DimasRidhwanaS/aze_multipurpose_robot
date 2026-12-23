@@ -1,0 +1,18 @@
+# aze_balance_robot: features, started by aze_interface features.launch.py.
+#
+# Each feature is its own repo (aze.repos), pulled into src/ with vcstool.
+# Contract for a feature package <package>:
+#   launch/<package>.launch.py  with launch arguments
+#       params_file   this robot's <params> file (config/<robot>/<params>), '' if it has none
+#       use_sim_time  true | false
+#       robot         robot name (the config folder)
+# A feature that is enabled but not built is skipped with a message.
+features:
+  jump:
+    enabled: true
+    package: aze_jump_feature
+    params: jump.yaml
+  balance:
+    enabled: true
+    package: aze_balance_feature
+    params: balance.yaml
