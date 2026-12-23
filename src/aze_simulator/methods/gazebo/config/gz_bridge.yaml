@@ -8,9 +8,9 @@
   direction: GZ_TO_ROS
 
 # driving (DiffDrive plugin, see aze_models wheeled_biped.gazebo.xacro)
-- ros_topic_name: /cmd_vel
+- ros_topic_name: /cmd_vel              # TwistStamped in ROS (the whole stack uses it)
   gz_topic_name: /cmd_vel
-  ros_type_name: geometry_msgs/msg/Twist
+  ros_type_name: geometry_msgs/msg/TwistStamped
   gz_type_name: gz.msgs.Twist
   direction: ROS_TO_GZ
 

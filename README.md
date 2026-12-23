@@ -90,6 +90,22 @@ In Gazebo, localization (EKF + AMCL) and Nav2 start too: send a goal with RViz "
 Each robot's settings are in `src/aze_interface/config/<robot>/` (`common.yaml`, `hardware.yaml`,
 `localization.yaml`, `navigation.yaml`, `features.yaml`).
 
+### Driving by hand
+
+Manual commands override Nav2 while you send them; half a second after you stop, Nav2 carries
+on. The safety layer still applies. In a second terminal:
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/cmd_vel_teleop
+ros2 launch aze_interface main.launch.py use_sim:=true joystick:=true    # gamepad: hold LB, use the sticks
+```
+
+Emergency stop (and release with `false`):
+
+```bash
+ros2 topic pub --once /e_stop std_msgs/msg/Bool "{data: true}" --qos-durability transient_local
+```
+
 ### Real robot
 
 Without `use_sim`, `main.launch.py` connects the real robot through `hardware.launch.py`: the
@@ -134,6 +150,7 @@ aze_multipurpose_robot/
     ├── aze_localization/     methods/odom_ekf, methods/amcl
     ├── aze_navigation/       methods/nav2
     ├── aze_safety/           collision monitor, e-stop, command timeout
+    ├── aze_teleop/           command mux, keyboard / joystick driving
     ├── aze_msgs/             (aze.repos) shared messages
     ├── aze_jump_feature/     (aze.repos)
     └── aze_balance_feature/  (aze.repos)

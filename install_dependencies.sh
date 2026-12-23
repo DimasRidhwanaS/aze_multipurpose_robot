@@ -71,6 +71,11 @@ APT_PACKAGES=(
   ros-jazzy-nav2-regulated-pure-pursuit-controller
   # aze_safety
   ros-jazzy-nav2-collision-monitor
+  # aze_teleop
+  ros-jazzy-twist-mux
+  ros-jazzy-teleop-twist-keyboard
+  ros-jazzy-teleop-twist-joy
+  ros-jazzy-joy
   # aze_interface hardware link (micro_ros_agent itself is source, from aze.repos)
   ros-jazzy-topic-tools
   ros-jazzy-micro-ros-msgs

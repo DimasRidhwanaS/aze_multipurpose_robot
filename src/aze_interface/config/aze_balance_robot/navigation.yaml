@@ -26,6 +26,7 @@ bt_navigator:
 
 controller_server:
   ros__parameters:
+    enable_stamped_cmd_vel: true      # TwistStamped, like twist_mux and the rest of the stack
     controller_frequency: 20.0
     costmap_update_timeout: 0.3
     min_x_velocity_threshold: 0.001
@@ -151,6 +152,7 @@ smoother_server:
 
 behavior_server:
   ros__parameters:
+    enable_stamped_cmd_vel: true      # TwistStamped, like twist_mux and the rest of the stack
     local_costmap_topic: local_costmap/costmap_raw
     global_costmap_topic: global_costmap/costmap_raw
     local_footprint_topic: local_costmap/published_footprint
@@ -183,6 +185,7 @@ waypoint_follower:
 
 velocity_smoother:
   ros__parameters:
+    enable_stamped_cmd_vel: true      # TwistStamped, like twist_mux and the rest of the stack
     smoothing_frequency: 20.0
     scale_velocities: false
     feedback: OPEN_LOOP

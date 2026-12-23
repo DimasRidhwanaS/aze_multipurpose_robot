@@ -2,6 +2,7 @@
 """Last stop before the wheels: e-stop and command timeout.
 
     cmd_vel_in (from the collision monitor) -> [gate] -> cmd_vel_out (/cmd_vel, to the wheels)
+    All geometry_msgs/TwistStamped.
 
   e-stop   /e_stop (std_msgs/Bool, latched): true stops the robot and blocks all commands
            until false is sent. Also stops it on the spot with one zero command.
@@ -11,7 +12,7 @@
 State on /safety/state (std_msgs/String, latched): ok | e_stop | timeout.
 """
 import rclpy
-from geometry_msgs.msg import Twist
+from geometry_msgs.msg import TwistStamped
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, String
@@ -23,9 +24,10 @@ class SafetyGate(Node):
     def __init__(self):
         super().__init__('safety_gate')
         self.timeout = self.declare_parameter('timeout', 0.5).value
-        self.pub = self.create_publisher(Twist, 'cmd_vel_out', 10)
+        self.frame = self.declare_parameter('frame_id', 'base_footprint').value
+        self.pub = self.create_publisher(TwistStamped, 'cmd_vel_out', 10)
         self.state_pub = self.create_publisher(String, '/safety/state', LATCHED)
-        self.create_subscription(Twist, 'cmd_vel_in', self.on_cmd, 10)
+        self.create_subscription(TwistStamped, 'cmd_vel_in', self.on_cmd, 10)
         self.create_subscription(Bool, '/e_stop', self.on_e_stop, LATCHED)
         self.e_stop = False
         self.last_cmd = None          # time of the last command passed on
@@ -44,7 +46,10 @@ class SafetyGate(Node):
                 self.get_logger().warn(f'state: {state}')
 
     def stop(self):
-        self.pub.publish(Twist())
+        msg = TwistStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self.frame
+        self.pub.publish(msg)
 
     def on_e_stop(self, msg):
         self.e_stop = msg.data

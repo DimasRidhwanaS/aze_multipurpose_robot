@@ -17,4 +17,4 @@ relays:
   - {from: /esp32/odom,         to: /odom}          # wheel odometry   -> EKF
   - {from: /esp32/imu,          to: /imu/data}      # IMU              -> EKF
   - {from: /esp32/joint_states, to: /joint_states}  # hips, knees, wheels -> robot_state_publisher
-  - {from: /cmd_vel,            to: /esp32/cmd_vel} # Nav2 / teleop    -> balance loop
+  - {from: /cmd_vel,            to: /esp32/cmd_vel} # Nav2 / teleop    -> balance loop (TwistStamped)
