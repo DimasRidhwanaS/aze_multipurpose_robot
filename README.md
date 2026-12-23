@@ -90,6 +90,19 @@ In Gazebo, localization (EKF + AMCL) and Nav2 start too: send a goal with RViz "
 Each robot's settings are in `src/aze_interface/config/<robot>/` (`common.yaml`, `hardware.yaml`,
 `localization.yaml`, `navigation.yaml`, `features.yaml`).
 
+### Making a map
+
+Drive around with SLAM on (Nav2 goals or by hand), then save the map. AMCL loads it next time.
+
+```bash
+ros2 launch aze_interface main.launch.py use_sim:=true slam:=true      # build a map
+ros2 run nav2_map_server map_saver_cli -f ~/aze_maps/room1              # save it (in another terminal)
+ros2 launch aze_interface main.launch.py use_sim:=true map:=~/aze_maps/room1.yaml   # use it
+```
+
+In Gazebo the world's own exact map is used by default, so SLAM is only needed for new places
+(and the real robot).
+
 ### Driving by hand
 
 Manual commands override Nav2 while you send them; half a second after you stop, Nav2 carries
@@ -147,7 +160,7 @@ aze_multipurpose_robot/
     ├── aze_interface/        bringup: main.launch.py, config/<robot>/
     ├── aze_models/           robot description (base, sensors, assembled robots)
     ├── aze_simulator/        methods/gazebo, methods/mujoco
-    ├── aze_localization/     methods/odom_ekf, methods/amcl
+    ├── aze_localization/     methods/odom_ekf, methods/amcl, methods/slam_toolbox
     ├── aze_navigation/       methods/nav2
     ├── aze_safety/           collision monitor, e-stop, command timeout
     ├── aze_teleop/           command mux, keyboard / joystick driving

@@ -57,6 +57,7 @@ APT_PACKAGES=(
   ros-jazzy-nav2-map-server
   ros-jazzy-nav2-lifecycle-manager
   ros-jazzy-pointcloud-to-laserscan
+  ros-jazzy-slam-toolbox
   ros-jazzy-nav2-rviz-plugins
   # aze_navigation
   ros-jazzy-nav2-controller

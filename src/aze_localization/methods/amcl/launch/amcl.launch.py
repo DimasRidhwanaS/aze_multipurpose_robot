@@ -1,4 +1,6 @@
-"""amcl method: map_server + AMCL (+ pointcloud_to_laserscan for a 3D lidar) -> map -> odom.
+"""amcl method: map_server + AMCL -> map -> odom.
+
+The 2D scan comes from localization.launch.py (flattened 3D lidar, or the 2D lidar).
 
     ros2 launch aze_localization amcl.launch.py map:=<map.yaml> lidar:=3d use_sim_time:=true
 """
@@ -11,7 +13,7 @@ from launch_ros.actions import Node
 from launch.substitutions import LaunchConfiguration
 
 # where each lidar's scan comes from
-SCAN = {'3d': '/scan',               # flattened from /lidar_3d/points below
+SCAN = {'3d': '/scan',               # flattened from /lidar_3d/points by localization.launch.py
         '2d': '/lidar_2d/scan'}
 
 
@@ -36,11 +38,6 @@ def launch_setup(context):
              name='lifecycle_manager_localization', output='screen',
              parameters=[params, common]),
     ]
-    if lidar == '3d':
-        nodes.append(Node(package='pointcloud_to_laserscan', executable='pointcloud_to_laserscan_node',
-                          name='pointcloud_to_laserscan', output='screen',
-                          parameters=[params, common],
-                          remappings=[('cloud_in', '/lidar_3d/points'), ('scan', SCAN['3d'])]))
     return nodes
 
 

@@ -1,7 +1,8 @@
 # aze_balance_robot: localization. One section per node.
 #   ekf_filter_node  odom -> base_footprint from wheel odometry + IMU (aze_localization odom_ekf)
 #   amcl + map_server   map -> odom from the 2D scan against the map (aze_localization amcl)
-#   pointcloud_to_laserscan   3D lidar cloud -> /scan for AMCL
+#   pointcloud_to_laserscan   3D lidar cloud -> /scan for AMCL / SLAM
+#   slam_toolbox        map -> odom while building a new map (main.launch.py slam:=true)
 #
 ekf_filter_node:
   ros__parameters:
@@ -100,3 +101,39 @@ lifecycle_manager_localization:
   ros__parameters:
     autostart: true
     node_names: [map_server, amcl]
+
+slam_toolbox:
+  ros__parameters:
+    mode: mapping
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: /scan                # set by the launch from the lidar type
+    use_map_saver: true
+    resolution: 0.05
+    max_laser_range: 20.0
+    minimum_time_interval: 0.5
+    transform_publish_period: 0.02
+    map_update_interval: 2.0         # s between /map updates (RViz, Nav2)
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    throttle_scans: 1
+    # add a scan to the map after this much motion (m, rad)
+    minimum_travel_distance: 0.3
+    minimum_travel_heading: 0.3
+    use_scan_matching: true
+    use_scan_barycenter: true
+    do_loop_closing: true
+    enable_interactive_mode: false
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+lifecycle_manager_slam:
+  ros__parameters:
+    autostart: true
+    node_names: [slam_toolbox]

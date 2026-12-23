@@ -21,7 +21,8 @@ What runs now: the robot description (robot_state_publisher), RViz, and with use
 Gazebo (driving, sensors) or MuJoCo (legs, ros2_control). Without a simulator, the real robot
 (use_hardware): the ESP32 link via hardware.launch.py, or with use_hardware:=false the
 standing-pose joint states. Localization (use_localization): the odom EKF (odom -> base_footprint) and,
-when there is a map and a lidar, AMCL (map -> odom). Navigation (use_navigation): Nav2, when
+when there is a map and a lidar, AMCL (map -> odom); with slam:=true, SLAM Toolbox builds the map
+instead (save it with nav2_map_server map_saver_cli, load it later with map:=). Navigation (use_navigation): Nav2, when
 AMCL runs; send goals with RViz "2D Goal Pose".
 Command path (Gazebo or the real robot):
     Nav2 /cmd_vel_nav, manual /cmd_vel_teleop -> twist_mux (use_teleop; manual wins)
@@ -61,6 +62,7 @@ ARGS = [
     ('use_teleop', 'true', 'Command mux: manual driving on /cmd_vel_teleop overrides Nav2 (aze_teleop)'),
     ('joystick', 'false', 'Start the gamepad driver (hold LB and use the sticks)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
+    ('slam', 'false', 'Build a new map with SLAM Toolbox instead of loading one (AMCL). Nav2 runs on the growing map'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_hardware', 'false', 'Without a simulator: connect the real robot (hardware.launch.py, ESP32 via micro-ROS). Not tested yet: no ESP32'),
     ('device', '', 'ESP32 serial port (default: config/<robot>/esp32.yaml)'),
@@ -178,24 +180,32 @@ def launch_setup(context):
     elif not use_sim and not hardware and arg(context, 'use_localization') == 'true':
         actions.append(LogInfo(msg='Localization and navigation off: no simulator or robot (use_sim:=true or use_hardware:=true).'))
     elif arg(context, 'use_localization') == 'true':
-        map_file = find_map(context)
-        amcl = bool(map_file) and lidar in ('3d', '2d')
-        if not amcl:
+        has_lidar = lidar in ('3d', '2d')
+        slam = arg(context, 'slam') == 'true' and has_lidar
+        map_file = '' if slam else find_map(context)
+        amcl = bool(map_file) and has_lidar
+        if arg(context, 'slam') == 'true' and not has_lidar:
+            actions.append(LogInfo(msg='SLAM off: needs a lidar.'))
+        if slam:
+            actions.append(LogInfo(msg='SLAM: building a map. Save it with: '
+                                       'ros2 run nav2_map_server map_saver_cli -f ~/aze_maps/<name>'))
+        elif not amcl:
             actions.append(LogInfo(msg='AMCL off: needs a map (map:=...) and a lidar. Running the odom EKF only.'))
+        global_method = 'slam_toolbox' if slam else 'amcl' if amcl else 'none'
         # odom exists only when wheel odometry comes in: from Gazebo or the real robot
-        if amcl:
+        if global_method != 'none':
             fixed_frame = common['frames']['map']
         elif use_sim or hardware:
             fixed_frame = common['frames']['odom']
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
             launch_arguments={'params_file': os.path.join(folder, 'localization.yaml'),
-                              'global_method': 'amcl' if amcl else 'none',
+                              'global_method': global_method,
                               'map': map_file, 'lidar': lidar,
                               'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
         if arg(context, 'use_navigation') == 'true':
-            if amcl:
+            if global_method != 'none':
                 actions.append(IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'navigation.launch.py')),
                     launch_arguments={'params_file': os.path.join(folder, 'navigation.yaml'), 'lidar': lidar,
@@ -203,7 +213,7 @@ def launch_setup(context):
                                       'use_sim_time': str(use_sim_time).lower()}.items(),
                 ))
             else:
-                actions.append(LogInfo(msg='Navigation off: needs AMCL (a map and a lidar).'))
+                actions.append(LogInfo(msg='Navigation off: needs AMCL (a map and a lidar) or SLAM.'))
     if arg(context, 'use_features') == 'true':
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_interface'), 'launch', 'features.launch.py')),

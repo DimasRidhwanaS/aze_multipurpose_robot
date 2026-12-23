@@ -1,7 +1,9 @@
 """Localization: picks methods from aze_localization/methods/.
 
   odom (local, smooth, drifts):   odom_ekf  -> odom -> base_footprint
-  global (map, corrects drift):   amcl      -> map -> odom  (needs a map and a lidar)
+  global (map, corrects drift):   amcl          -> map -> odom  (needs a map and a lidar)
+                                  slam_toolbox  -> map -> odom  (builds the map; needs a lidar)
+  3D lidar: pointcloud_to_laserscan flattens /lidar_3d/points into /scan for either one.
 
     ros2 launch aze_localization localization.launch.py params_file:=<robot localization.yaml> \
         map:=<map.yaml> lidar:=3d
@@ -16,6 +18,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
 
 
 def method_launch(method):
@@ -37,6 +40,13 @@ def launch_setup(context):
     if odom != 'none':
         actions.append(IncludeLaunchDescription(method_launch(odom), launch_arguments=args.items()))
     glob = get('global_method')
+    if glob != 'none' and get('lidar') == '3d':
+        params_file = params or os.path.join(get_package_share_directory('aze_localization'),
+                                             'methods', 'amcl', 'config', 'amcl.yaml')
+        actions.append(Node(package='pointcloud_to_laserscan', executable='pointcloud_to_laserscan_node',
+                            name='pointcloud_to_laserscan', output='screen',
+                            parameters=[params_file, {'use_sim_time': args['use_sim_time'] == 'true'}],
+                            remappings=[('cloud_in', '/lidar_3d/points'), ('scan', '/scan')]))
     if glob != 'none':
         actions.append(IncludeLaunchDescription(method_launch(glob), launch_arguments=dict(
             args, map=get('map'), lidar=get('lidar')).items()))
@@ -48,7 +58,7 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value='',
                               description="Robot's localization.yaml (default: each method's own config)"),
         DeclareLaunchArgument('odom_method', default_value='odom_ekf', description='odom_ekf | none'),
-        DeclareLaunchArgument('global_method', default_value='amcl', description='amcl | none'),
+        DeclareLaunchArgument('global_method', default_value='amcl', description='amcl | slam_toolbox | none'),
         DeclareLaunchArgument('map', default_value='', description='Map yaml, for the global method'),
         DeclareLaunchArgument('lidar', default_value='3d', description='Lidar the global method uses: 3d | 2d'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),

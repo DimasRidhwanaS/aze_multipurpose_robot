@@ -3,7 +3,7 @@
 <package format="3">
   <name>aze_localization</name>
   <version>0.1.0</version>
-  <description>Localization for the Aze robots: pluggable methods (odom_ekf, amcl).</description>
+  <description>Localization for the Aze robots: pluggable methods (odom_ekf, amcl, slam_toolbox).</description>
   <maintainer email="dimas.ridhwana@example.com">Dimas Ridhwana</maintainer>
   <license>Apache-2.0</license>
 
@@ -14,6 +14,7 @@
   <exec_depend>nav2_map_server</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>pointcloud_to_laserscan</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
