@@ -55,6 +55,8 @@ ARGS = [
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
     ('drop_objects', '0', 'MuJoCo: add N pyramids to drop on the robot (ros2 run aze_simulator drop_objects.py)'),
+    ('drop_shape', 'pyramid', 'MuJoCo: shape of the droppable objects: pyramid | box'),
+    ('drop_mass', '0.15', 'MuJoCo: kg per droppable object'),
     ('balance', 'true', 'MuJoCo: keep the robot upright and drive it from /cmd_vel (aze_balance_controller)'),
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
@@ -142,6 +144,8 @@ def launch_setup(context):
                               'test_stand': arg(context, 'test_stand'),
                               'balance': arg(context, 'balance'),
                               'drop_objects': arg(context, 'drop_objects'),
+                              'drop_shape': arg(context, 'drop_shape'),
+                              'drop_mass': arg(context, 'drop_mass'),
                               'controllers': os.path.join(folder, 'hardware.yaml'),
                               'name': robot}.items(),
         ))

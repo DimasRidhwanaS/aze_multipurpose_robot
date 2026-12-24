@@ -16,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
-PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'test_stand', 'controllers', 'balance', 'drop_objects']
+PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'test_stand', 'controllers', 'balance', 'drop_objects', 'drop_shape', 'drop_mass']
 
 
 def launch_setup(context):
@@ -42,7 +42,9 @@ def generate_launch_description():
         DeclareLaunchArgument('yaw', default_value='0.0'),
         DeclareLaunchArgument('test_stand', default_value='false', description='MuJoCo: body fixed in the air'),
         DeclareLaunchArgument('balance', default_value='true', description='MuJoCo: run the balance controller'),
-        DeclareLaunchArgument('drop_objects', default_value='0', description='MuJoCo: N droppable pyramids'),
+        DeclareLaunchArgument('drop_objects', default_value='0', description='MuJoCo: N droppable objects'),
+        DeclareLaunchArgument('drop_shape', default_value='pyramid', description='MuJoCo: pyramid | box'),
+        DeclareLaunchArgument('drop_mass', default_value='0.15', description='MuJoCo: kg per object'),
         DeclareLaunchArgument('controllers', default_value='', description='MuJoCo: ros2_control controllers yaml (default: the package one)'),
         OpaqueFunction(function=launch_setup),
     ])

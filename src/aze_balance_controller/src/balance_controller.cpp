@@ -34,10 +34,12 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("rearm_rate", 0.5);
   node->declare_parameter("debug_rate", 50.0);
   node->declare_parameter("law", "pid");
+  node->declare_parameter("start_powered", true);
   node->declare_parameter("legs.enabled", false);
   node->declare_parameter("legs.hip_joints", std::vector<std::string>{
     "left_front_hip_joint", "left_rear_hip_joint", "right_front_hip_joint", "right_rear_hip_joint"});
   node->declare_parameter("legs.bend_signs", std::vector<double>{-1.0, 1.0, -1.0, 1.0});
+  node->declare_parameter("legs.rest_bend", 1.5);
   node->declare_parameter("legs.start_bend", 0.6);
   node->declare_parameter("legs.stand_bend", 0.0);
   node->declare_parameter("legs.rise_delay", 1.0);
@@ -62,10 +64,16 @@ InterfaceConfiguration BalanceController::command_interface_configuration() cons
 
 InterfaceConfiguration BalanceController::state_interface_configuration() const
 {
-  return {interface_configuration_type::INDIVIDUAL,
-          {left_wheel_ + "/velocity", right_wheel_ + "/velocity",
-           imu_ + "/orientation.x", imu_ + "/orientation.y", imu_ + "/orientation.z", imu_ + "/orientation.w",
-           imu_ + "/angular_velocity.x", imu_ + "/angular_velocity.y", imu_ + "/angular_velocity.z"}};
+  std::vector<std::string> names{
+    left_wheel_ + "/velocity", right_wheel_ + "/velocity",
+    imu_ + "/orientation.x", imu_ + "/orientation.y", imu_ + "/orientation.z", imu_ + "/orientation.w",
+    imu_ + "/angular_velocity.x", imu_ + "/angular_velocity.y", imu_ + "/angular_velocity.z"};
+  if (legs_enabled_) {
+    for (const auto & j : hip_joints_) {
+      names.push_back(j + "/position");   // to let the hips go limp when powered off
+    }
+  }
+  return {interface_configuration_type::INDIVIDUAL, names};
 }
 
 CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
@@ -86,9 +94,11 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
   rearm_rate_ = node->get_parameter("rearm_rate").as_double();
   debug_rate_ = node->get_parameter("debug_rate").as_double();
   law_name_ = node->get_parameter("law").as_string();
+  start_powered_ = node->get_parameter("start_powered").as_bool();
   legs_enabled_ = node->get_parameter("legs.enabled").as_bool();
   hip_joints_ = node->get_parameter("legs.hip_joints").as_string_array();
   bend_signs_ = node->get_parameter("legs.bend_signs").as_double_array();
+  rest_bend_ = node->get_parameter("legs.rest_bend").as_double();
   start_bend_ = node->get_parameter("legs.start_bend").as_double();
   stand_bend_ = node->get_parameter("legs.stand_bend").as_double();
   rise_delay_ = node->get_parameter("legs.rise_delay").as_double();
@@ -115,6 +125,14 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
       cmd_buffer_.writeFromNonRT(c);
     });
 
+  power_srv_ = node->create_service<std_srvs::srv::SetBool>(
+    "~/power", [this](const std::shared_ptr<std_srvs::srv::SetBool::Request> req,
+                      std::shared_ptr<std_srvs::srv::SetBool::Response> res) {
+      power_request_ = req->data ? 1 : 0;
+      res->success = true;
+      res->message = req->data ? "powering on" : "powering off";
+    });
+
   state_pub_raw_ = node->create_publisher<std_msgs::msg::String>(
     "~/state", rclcpp::QoS(1).transient_local());
   state_pub_ = std::make_unique<realtime_tools::RealtimePublisher<std_msgs::msg::String>>(state_pub_raw_);
@@ -127,7 +145,8 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
 
 CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
 {
-  if (command_interfaces_.size() != 2 + (legs_enabled_ ? hip_joints_.size() : 0) || state_interfaces_.size() != 9) {
+  const size_t hips = legs_enabled_ ? hip_joints_.size() : 0;
+  if (command_interfaces_.size() != 2 + hips || state_interfaces_.size() != 9 + hips) {
     RCLCPP_ERROR(get_node()->get_logger(), "Wrong number of interfaces");
     return CallbackReturn::ERROR;
   }
@@ -136,10 +155,15 @@ CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
   speed_ref_ = 0.0;
   upright_time_ = 0.0;
   has_fallen_ = false;
-  mode_ = Mode::FALLEN;   // so the WAITING message below is published
-  set_mode(Mode::WAITING, "waiting for the robot to be upright");
+  power_request_ = -1;
+  mode_ = Mode::FALLEN;   // so the message below is published
+  if (start_powered_ || !legs_enabled_) {
+    set_mode(Mode::WAITING, "waiting for the robot to be upright");
+  } else {
+    set_mode(Mode::PARK, "parking: legs folded, waiting to rest level");
+  }
   write_torques(0.0, 0.0);
-  bend_ = start_bend_;
+  bend_ = mode_ == Mode::PARK ? rest_bend_ : start_bend_;
   balancing_time_ = 0.0;
   write_legs(bend_);
   return CallbackReturn::SUCCESS;
@@ -157,8 +181,17 @@ void BalanceController::set_mode(Mode mode, const std::string & why)
     return;
   }
   mode_ = mode;
-  const char * names[] = {"WAITING", "BALANCING", "FALLEN"};
+  const char * names[] = {"WAITING", "BALANCING", "FALLEN", "OFF", "PARK"};
   pending_state_ = std::string(names[static_cast<int>(mode)]) + ": " + why;
+}
+
+double BalanceController::measured_bend() const
+{
+  double sum = 0.0;
+  for (size_t i = 0; i < hip_joints_.size(); ++i) {
+    sum += bend_signs_[i] * state_interfaces_[9 + i].get_optional<double>().value_or(bend_signs_[i] * bend_);
+  }
+  return hip_joints_.empty() ? bend_ : sum / hip_joints_.size();
 }
 
 void BalanceController::write_legs(double bend)
@@ -206,8 +239,33 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   const double yaw_cmd = fresh ? std::clamp(cmd.yaw_rate, -max_yaw_rate_, max_yaw_rate_) : 0.0;
   speed_ref_ += std::clamp(speed_cmd - speed_ref_, -max_accel_ * dt, max_accel_ * dt);
 
+  // power switch
+  const int power = power_request_.exchange(-1);
+  if (power == 0 && mode_ != Mode::OFF) {
+    set_mode(Mode::OFF, "powered off");
+  } else if (power == 1 && (mode_ == Mode::OFF || mode_ == Mode::PARK)) {
+    upright_time_ = 0.0;
+    has_fallen_ = false;
+    if (legs_enabled_) {
+      bend_ = measured_bend();   // the legs stiffen where they are, then rise from there
+    }
+    set_mode(Mode::WAITING, "powered on, waiting for the robot to be upright");
+  }
+
   BalanceOutput out;
   switch (mode_) {
+    case Mode::OFF:
+      break;
+    case Mode::PARK: {
+      // resting level on wheels and rest feet (start_low.py put it there): let go
+      const bool still = std::abs(pitch) < rearm_angle_ && std::abs(pitch_rate) < rearm_rate_;
+      upright_time_ = still ? upright_time_ + dt : 0.0;
+      if (upright_time_ > 0.5) {
+        upright_time_ = 0.0;
+        set_mode(Mode::OFF, "powered off, resting (call ~/power to switch on)");
+      }
+      break;
+    }
     case Mode::WAITING:
     case Mode::FALLEN: {
       // upright and still: not just swinging through upright while tumbling
@@ -242,9 +300,24 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   } else {
     write_torques(0.0, 0.0);
     balancing_time_ = 0.0;
-    bend_ = start_bend_;   // crouch: how it starts, and safer after a fall
+    if (mode_ == Mode::PARK) {
+      bend_ = rest_bend_;
+    } else if (has_fallen_) {
+      bend_ = start_bend_;   // crouch: safer after a fall
+    }                        // else: hold where the legs were (start, or just powered on)
   }
-  write_legs(bend_);
+  if (mode_ == Mode::OFF) {
+    // limp: each hip is told to stay where it is, so the motor only damps (like a switched-off
+    // motor being back-driven)
+    for (size_t i = 0; legs_enabled_ && i < hip_joints_.size(); ++i) {
+      const auto q = state_interfaces_[9 + i].get_optional<double>();
+      if (q) {
+        (void)command_interfaces_[2 + i].set_value(*q);
+      }
+    }
+  } else {
+    write_legs(bend_);
+  }
 
   if (!pending_state_.empty() && state_pub_->trylock()) {
     state_pub_->msg_.data = pending_state_;

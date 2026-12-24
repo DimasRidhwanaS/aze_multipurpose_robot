@@ -7,7 +7,7 @@ endif()
 
 find_package(ament_cmake REQUIRED)
 set(DEPS controller_interface hardware_interface pluginlib rclcpp rclcpp_lifecycle realtime_tools
-         geometry_msgs std_msgs)
+         geometry_msgs std_msgs std_srvs)
 foreach(dep ${DEPS})
   find_package(${dep} REQUIRED)
 endforeach()

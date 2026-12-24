@@ -144,11 +144,15 @@ ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco balance
   A new law is one class in `aze_balance_controller/src/laws/` plus a line in `law_factory.cpp`.
 - State on `/balance_controller/state` (WAITING / BALANCING / FALLEN); live values on
   `/balance_controller/debug` (pitch, target pitch, speed, speed cmd, yaw rate, yaw cmd, torques).
-- It starts low: legs crouched, it balances, then after 1 s rises to standing
-  (`legs:` in the balance_controller config: start_bend, stand_bend, rise_delay, rise_rate).
+- It starts switched off, resting level on its wheels and the four small rest feet under the body, legs
+  folded (`start_powered: false`). Switch it on and it stands up by itself, balancing:
+  `ros2 service call /balance_controller/power std_srvs/srv/SetBool "{data: true}"`
+  (`{data: false}` switches it off: wheels off, legs limp, so it collapses).
+- Leg motion: `legs:` in the balance_controller config (rest_bend, start_bend, stand_bend,
+  rise_delay, rise_rate). With `start_powered: true` it starts crouched and balancing instead.
 - Leg spring and damper: `mujoco_model: hip_kp / hip_kv` at the top of `hardware.yaml`
   (lower kp = softer legs that give under a hit). Takes effect on the next launch.
-- Fallen over? Stand it up again, crouched: `ros2 run aze_simulator start_low.py`
+- Fallen over? Put it upright again on its legs as they are: `ros2 run aze_simulator start_low.py`
 - Disturb it: launch with `drop_objects:=4`, then `ros2 run aze_simulator drop_objects.py`
   (`--side 4` throws pyramids at its front/back, `--speed 4` drops them on top harder).
 

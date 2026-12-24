@@ -10,6 +10,13 @@
 //             held there for rearm_time after a fall
 //   BALANCING the balance law runs
 //   FALLEN    |pitch| > fall_angle: torque off at once, then back to WAITING
+//   OFF       powered off: wheels off, hips limp (they follow where the legs are pushed)
+//   PARK      start with start_powered: false: legs held folded at legs.rest_bend until the robot
+//             rests level (on wheels and rest feet), then OFF
+//   Power on from OFF/PARK: balancing starts and the legs rise from where they are.
+//
+// Power: service ~/power (std_srvs/SetBool). start_powered: false starts OFF, like a robot
+// that has just been switched on at the wall but not energized.
 //
 // Topics: <cmd_vel_topic> (TwistStamped in), ~/state (String), ~/debug (Float64MultiArray:
 //   pitch, pitch_target, speed, speed_cmd, yaw_rate, yaw_rate_cmd, left_torque, right_torque, leg_bend)
@@ -27,6 +34,7 @@
 #include "realtime_tools/realtime_publisher.hpp"
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "std_msgs/msg/string.hpp"
+#include "std_srvs/srv/set_bool.hpp"
 
 namespace aze_balance_controller
 {
@@ -43,12 +51,13 @@ public:
   controller_interface::return_type update(const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
-  enum class Mode { WAITING, BALANCING, FALLEN };
+  enum class Mode { WAITING, BALANCING, FALLEN, OFF, PARK };
   struct Command { double speed = 0.0, yaw_rate = 0.0; unsigned long seq = 0; };
 
   void set_mode(Mode mode, const std::string & why);
   void write_torques(double left, double right);
   void write_legs(double bend);
+  double measured_bend() const;
 
   // parameters
   std::string left_wheel_, right_wheel_, imu_;
@@ -60,8 +69,12 @@ private:
   bool legs_enabled_ = false;
   std::vector<std::string> hip_joints_;
   std::vector<double> bend_signs_;
-  double start_bend_ = 0.6, stand_bend_ = 0.0, rise_delay_ = 1.0, rise_rate_ = 0.3;
+  double rest_bend_ = 1.5, start_bend_ = 0.6, stand_bend_ = 0.0, rise_delay_ = 1.0, rise_rate_ = 0.3;
   double bend_ = 0.0, balancing_time_ = 0.0;
+  // power
+  bool start_powered_ = true;
+  std::atomic<int> power_request_{-1};   // -1 none, 0 off, 1 on (from the service thread)
+  rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr power_srv_;
   std::unique_ptr<BalanceLaw> law_;
 
   // /cmd_vel from a normal thread to the control loop

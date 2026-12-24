@@ -52,7 +52,9 @@ def launch_setup(context):
                        + sum((['--' + k.replace('_', '-'), str(model_cfg[k])] for k in ('hip_kp', 'hip_kv')
                               if k in model_cfg), [])
                        + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else [])
-                       + ['--drop-objects', LaunchConfiguration('drop_objects').perform(context)],
+                       + ['--drop-objects', LaunchConfiguration('drop_objects').perform(context),
+                          '--drop-shape', LaunchConfiguration('drop_shape').perform(context),
+                          '--drop-mass', LaunchConfiguration('drop_mass').perform(context)],
                        output='screen')
 
     test_stand = LaunchConfiguration('test_stand').perform(context) == 'true'
@@ -77,12 +79,16 @@ def launch_setup(context):
     active = [c for c in CONTROLLERS if not (legs and c == 'hip_position_controller')]
     spawner = spawn(active + ['balance_controller'])
     spare = spawn(['wheel_effort_controller'] + (['hip_position_controller'] if legs else []), ['--inactive'])
-    # the robot has fallen over while everything started: put it back upright, legs crouched
+    # the robot has fallen over while everything started: put it back upright on its legs
+    # (crouched if it starts powered, folded onto its rest feet if it starts off)
+    balance_cfg = (settings.get('balance_controller') or {}).get('ros__parameters', {})
+    msg = ('Robot starts OFF, resting on its feet. Switch on: '
+           'ros2 service call /balance_controller/power std_srvs/srv/SetBool "{data: true}"'
+           if not balance_cfg.get('start_powered', True) else 'Balance controller up: standing the robot up, legs crouched')
     start = Node(package='aze_simulator', executable='start_low.py', output='screen')
     return [build_model,
             RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner])),
-            RegisterEventHandler(OnProcessExit(target_action=spawner, on_exit=[
-                spare, LogInfo(msg='Balance controller up: standing the robot up, legs crouched'), start]))]
+            RegisterEventHandler(OnProcessExit(target_action=spawner, on_exit=[spare, LogInfo(msg=msg), start]))]
 
 
 def generate_launch_description():
@@ -95,6 +101,8 @@ def generate_launch_description():
                               description='Body fixed in the air, wheels free (bench test of the legs)'),
         DeclareLaunchArgument('drop_objects', default_value='0',
                               description='Add N droppable pyramids (drop them with drop_objects.py)'),
+        DeclareLaunchArgument('drop_shape', default_value='pyramid', description='pyramid | box'),
+        DeclareLaunchArgument('drop_mass', default_value='0.15', description='kg per droppable object'),
         DeclareLaunchArgument('balance', default_value='true',
                               description='Run the balance controller (not on the test stand)'),
         # accepted so sim.launch.py can pass the same arguments to every method; not used here
