@@ -118,6 +118,10 @@ private:
     jump_push_timeout_ = 0.5, jump_tuck_bend_ = 0.6, jump_tuck_time_ = 0.06, jump_land_bend_ = 0.3,
     jump_touch_error_ = 0.15, jump_flight_timeout_ = 1.0, jump_land_time_ = 0.5;
   void report(const std::string & text);
+  // wheel motor: what it can deliver at this speed (battery voltage minus back-EMF)
+  double wheel_kt_ = 0.354, wheel_resistance_ = 11.1, battery_voltage_ = 24.0;
+  double wheel_vel_[2] = {0.0, 0.0};
+  double wheel_limit(double torque, double omega) const;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr power_srv_;
   // live tuning: ros2 param set checks the value (check_param), then update() reloads
   std::atomic<bool> params_dirty_{false};

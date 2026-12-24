@@ -84,7 +84,7 @@
       <child link="${prefix}${side}_front_thigh"/>
       <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-af} 0"/>
       <axis xyz="0 1 0"/>
-      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="31.4"/>  <!-- GIM6010-8 at 24 V: 300 rpm -->
     </joint>
     <xacro:flat_link name="${prefix}${side}_front_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link" mesh="thigh.stl"/>
 
@@ -104,7 +104,7 @@
       <child link="${prefix}${side}_rear_thigh"/>
       <origin xyz="0 ${sy*y_thigh} 0" rpy="0 ${-ar} 0"/>
       <axis xyz="0 1 0"/>
-      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="44.0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="11.0" velocity="31.4"/>  <!-- GIM6010-8 at 24 V: 300 rpm -->
     </joint>
     <xacro:flat_link name="${prefix}${side}_rear_thigh" length="${L1}" w="${thigh_w}" mass="${m_thigh}" material="aze_link_rear" mesh="thigh.stl"/>
 
@@ -143,7 +143,7 @@
       <child link="${prefix}${side}_wheel"/>
       <origin xyz="${L2} ${sy*(y_wheel - y_rshin)} 0"/>
       <axis xyz="0 1 0"/>
-      <limit effort="0.8" velocity="30.0"/>
+      <limit effort="0.8" velocity="68.0"/>  <!-- GM4108H-120T at 24 V, no load -->
     </joint>
     <link name="${prefix}${side}_wheel">
       <!-- tyre + rim + 5-spoke disc; disc on the outer side (right side turned 180 deg about z) -->

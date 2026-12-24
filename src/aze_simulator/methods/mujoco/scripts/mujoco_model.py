@@ -38,6 +38,7 @@ DROP = 0.002              # m, start this far above the floor
 STAND_LIFT = 0.15         # m, --test-stand: body fixed this high, so the wheels hang free
 HIP_KP = 40.0             # N m / rad, --hold-legs position actuators (placeholder until ros2_control, step 9c)
 HIP_KV = 0.6              # N m s / rad
+HIP_DAMPING = 0.0         # N m s / rad on the hip joints: the motor's own speed limit (back-EMF)
 # The floating base joint name mujoco_ros2_control looks for (odom_free_joint_name default).
 FREE_JOINT = 'floating_base_joint'
 IMU_LINK, IMU_SITE = 'imu_link', 'imu_sensor'
@@ -104,7 +105,8 @@ def resolve_mesh(uri):
 
 # ------------------------------------------------------------------ converter
 def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, drop_objects=0,
-                 hip_kp=HIP_KP, hip_kv=HIP_KV, drop_shape='pyramid', drop_mass=DROP_MASS):
+                 hip_kp=HIP_KP, hip_kv=HIP_KV, drop_shape='pyramid', drop_mass=DROP_MASS,
+                 hip_damping=HIP_DAMPING):
     robot = ET.fromstring(urdf_xml)
     name = model_name or robot.get('name', 'robot')
 
@@ -239,6 +241,10 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, d
                 dyn = j.find('dynamics')
                 if dyn is not None and dyn.get('damping'):
                     ja['damping'] = dyn.get('damping')
+                if hip_damping > 0 and 'hip' in j.get('name'):
+                    # a motor can't beat its own back-EMF: torque falls to 0 at its top speed,
+                    # roughly a drag of stall torque / free speed
+                    ja['damping'] = f'{hip_damping:g}'
                 ja['armature'] = '0.0001'
                 ET.SubElement(cb, 'joint', **ja)
             elif jt == 'prismatic':
@@ -375,6 +381,8 @@ def main():
                     help='hip motor stiffness, N m/rad (the leg spring)')
     ap.add_argument('--hip-kv', type=float, default=HIP_KV,
                     help='hip motor damping, N m s/rad (the leg damper)')
+    ap.add_argument('--hip-damping', type=float, default=HIP_DAMPING,
+                    help='hip motor drag, N m s/rad: stall torque / top speed (the real motor\'s speed limit)')
     ap.add_argument('--drop-objects', type=int, default=0,
                     help='add N droppable pyramids (for drop_objects.py)')
     ap.add_argument('--hold-legs', action='store_true',
@@ -383,7 +391,7 @@ def main():
 
     urdf = open(args.urdf).read() if args.urdf else read_robot_description()
     xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs, test_stand=args.test_stand,
-                             drop_objects=args.drop_objects, hip_kp=args.hip_kp, hip_kv=args.hip_kv,
+                             drop_objects=args.drop_objects, hip_kp=args.hip_kp, hip_kv=args.hip_kv, hip_damping=args.hip_damping,
                              drop_shape=args.drop_shape, drop_mass=args.drop_mass)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w') as f:

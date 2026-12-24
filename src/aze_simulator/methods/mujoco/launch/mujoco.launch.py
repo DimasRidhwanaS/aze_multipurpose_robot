@@ -49,7 +49,7 @@ def launch_setup(context):
     legs_cfg = ((settings.get('balance_controller') or {}).get('ros__parameters', {}).get('legs') or {})
     build_model = Node(package='aze_simulator', executable='mujoco_model.py',
                        arguments=['--out', model_path(name), '--name', name]
-                       + sum((['--' + k.replace('_', '-'), str(model_cfg[k])] for k in ('hip_kp', 'hip_kv')
+                       + sum((['--' + k.replace('_', '-'), str(model_cfg[k])] for k in ('hip_kp', 'hip_kv', 'hip_damping')
                               if k in model_cfg), [])
                        + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else [])
                        + ['--drop-objects', LaunchConfiguration('drop_objects').perform(context),

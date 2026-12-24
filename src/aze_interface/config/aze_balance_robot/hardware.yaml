@@ -6,6 +6,8 @@ mujoco_model:
   ros__parameters:
     hip_kp: 12.0                 # N m/rad   lower = softer legs, they give more under a hit
     hip_kv: 0.4                  # N m s/rad higher = less bouncy
+    hip_damping: 0.36            # N m s/rad the hip motor's speed limit: GIM6010-8 at 24 V
+                                 #   (manual rev1.2 curve: 11 N m stall, ~290 rpm = 30.4 rad/s free)
 
 controller_manager:
   ros__parameters:
@@ -75,6 +77,10 @@ balance_controller:
     imu_sensor: imu_sensor
     wheel_radius: 0.05          # m
     max_wheel_torque: 0.8       # N m per wheel (motor limit)
+    wheel_motor:                # GM4108H-120T at the battery voltage: torque drops with speed
+      kt: 0.354                 # N m/A (~27 rpm/V)
+      resistance: 11.1          # ohm
+      voltage: 24.0             # V battery (6S): stall 0.77 N m, top speed 68 rad/s. 0 = no limit
 
     cmd_vel_topic: /cmd_vel     # TwistStamped, end of the teleop/nav/safety chain
     cmd_vel_timeout: 0.5        # s without a command -> stand still

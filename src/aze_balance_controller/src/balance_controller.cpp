@@ -24,6 +24,9 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("imu_sensor", "imu_sensor");
   node->declare_parameter("wheel_radius", 0.05);
   declare_slider(node, "max_wheel_torque", 0.8, 0.05, 1.5, "N m, wheel torque limit");
+  node->declare_parameter("wheel_motor.kt", 0.354);          // N m/A (GM4108H-120T: ~27 rpm/V)
+  node->declare_parameter("wheel_motor.resistance", 11.1);   // ohm, phase to phase
+  node->declare_parameter("wheel_motor.voltage", 24.0);      // V, battery; 0 = no speed limit
   node->declare_parameter("cmd_vel_topic", "/cmd_vel");
   declare_slider(node, "cmd_vel_timeout", 0.5, 0.05, 2.0, "s without /cmd_vel before stopping");
   declare_slider(node, "max_speed", 0.5, 0.05, 2.0, "m/s");
@@ -214,6 +217,9 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
   right_wheel_ = node->get_parameter("right_wheel_joint").as_string();
   imu_ = node->get_parameter("imu_sensor").as_string();
   wheel_radius_ = node->get_parameter("wheel_radius").as_double();
+  wheel_kt_ = node->get_parameter("wheel_motor.kt").as_double();
+  wheel_resistance_ = node->get_parameter("wheel_motor.resistance").as_double();
+  battery_voltage_ = node->get_parameter("wheel_motor.voltage").as_double();
   debug_rate_ = node->get_parameter("debug_rate").as_double();
   law_name_ = node->get_parameter("law").as_string();
   start_powered_ = node->get_parameter("start_powered").as_bool();
@@ -375,10 +381,23 @@ void BalanceController::write_legs(double bend)
   }
 }
 
+double BalanceController::wheel_limit(double torque, double omega) const
+{
+  double cap = max_torque_;
+  if (battery_voltage_ > 0.0 && wheel_resistance_ > 0.0) {
+    // driving with the spin: the back-EMF eats the voltage, torque drops to 0 at top speed.
+    // against the spin (braking): the back-EMF helps, capped by max_wheel_torque
+    const double emf = wheel_kt_ * std::abs(omega);
+    const double volts = torque * omega > 0.0 ? battery_voltage_ - emf : battery_voltage_ + emf;
+    cap = std::min(cap, std::max(0.0, wheel_kt_ * volts / wheel_resistance_));
+  }
+  return std::clamp(torque, -cap, cap);
+}
+
 void BalanceController::write_torques(double left, double right)
 {
-  (void)command_interfaces_[0].set_value(std::clamp(left, -max_torque_, max_torque_));
-  (void)command_interfaces_[1].set_value(std::clamp(right, -max_torque_, max_torque_));
+  (void)command_interfaces_[0].set_value(wheel_limit(left, wheel_vel_[0]));
+  (void)command_interfaces_[1].set_value(wheel_limit(right, wheel_vel_[1]));
 }
 
 controller_interface::return_type BalanceController::update(const rclcpp::Time & time, const rclcpp::Duration & period)
@@ -392,6 +411,8 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
     }
     s[i] = *v;
   }
+  wheel_vel_[0] = s[LEFT_VEL];
+  wheel_vel_[1] = s[RIGHT_VEL];
   // pitch about y, + = nose down (REP 103)
   const double pitch = std::asin(std::clamp(2.0 * (s[QW] * s[QY] - s[QZ] * s[QX]), -1.0, 1.0));
   const double pitch_rate = s[GY];

@@ -196,14 +196,22 @@ ros2 run aze_balance_controller balance_test.py --log ~/tuning.csv --note "first
   or `ros2 service call /balance_controller/jump std_srvs/srv/Trigger`. It crouches, pushes
   with all four hips, tucks, reaches out and lands soft, balancing the whole time. The state
   line reports how high (from the time the accelerometer reads free fall). Settings: `jump:` in
-  `hardware.yaml` / the Jump sliders. In the sim it reaches about 25 cm; the sim's hip motors
-  have no speed limit, so expect less on the real robot.
+  `hardware.yaml` / the Jump sliders. With the real motor limits (below) it reaches about 8 cm;
+  without them about 25 cm.
 - Backflip (from standing, MuJoCo): tuner "Flip" button, F in the Drive window, or
   `ros2 service call /balance_controller/flip std_srvs/srv/Trigger`. It crouches, tips back a
   little, pushes with the hips while the wheels drive forward (that sets the spin), tucks, counts
   the turn with the gyro, reaches the legs out at 270 deg and lands. Settings: `flip:`; the spin
-  is mostly `flip.push_wheel` (0.4 lands; 0.3 is short, 0.45 over-rotates). Sim only: on the real
-  robot the hip motors are slower, so expect it not to work as is.
+  is mostly `flip.push_wheel` (0.4 lands; 0.3 is short, 0.45 over-rotates). That is with the
+  motor limits off. With the real limits (the default) it gets to about 285 deg and doesn't land:
+  the hips are too slow for enough air time.
+- Real motor limits (on by default, so the sim behaves like the real robot):
+  - wheels, GM4108H-120T: `wheel_motor:` in `hardware.yaml`. At 24 V: 0.77 N m at standstill,
+    falling to 0 at 68 rad/s (back-EMF). The controller applies it. `voltage: 0` turns it off.
+  - hips, GIM6010-8: `mujoco_model: hip_damping: 0.36` (manual rev1.2 at 24 V: 11 N m stall, ~290 rpm free). `0`
+    turns it off (sim with ideal hips).
+  - Sources: iFlight GM4108H-120T and SteadyWin GIM6010-8 product pages. Check against your
+    own motors' datasheets; the GM4108H is rated for only about 0.15 N m continuously.
 - Slider values are lost on relaunch: copy the good ones into `hardware.yaml`.
 
 ### Making a map
