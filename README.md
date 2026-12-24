@@ -155,9 +155,44 @@ ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco balance
   rise_delay, rise_rate). With `start_powered: true` it starts crouched and balancing instead.
 - Leg spring and damper: `mujoco_model: hip_kp / hip_kv` at the top of `hardware.yaml`
   (lower kp = softer legs that give under a hit). Takes effect on the next launch.
-- Fallen over? Put it upright again on its legs as they are: `ros2 run aze_simulator start_low.py`
+- Fallen over? Tuner "Restart", or put it upright on its legs as they are: `ros2 run aze_simulator start_low.py`
 - Disturb it: launch with `drop_objects:=4`, then `ros2 run aze_simulator drop_objects.py`
   (`--side 4` throws pyramids at its front/back, `--speed 4` drops them on top harder).
+
+### Tuning the balance
+
+Gains change while the robot runs; no relaunch. The guide (what each gain does, in which order)
+is above `balance_controller` in `src/aze_interface/config/aze_balance_robot/hardware.yaml`.
+
+```bash
+ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco drop_objects:=1 drop_shape:=box
+```
+
+```bash
+ros2 launch aze_balance_controller tune.launch.py
+```
+
+```bash
+ros2 run aze_balance_controller balance_test.py --log ~/tuning.csv --note "first try"
+```
+
+- `tune.launch.py`: the "Balance tuner" window, a slider and a value box for every gain
+  (grouped Tilt / Speed / Yaw / Limits / Legs), and one live plot window: tilt, speed and wheel
+  torque stacked.
+  Refused values are shown in red with the reason. "Copy YAML" copies the current gains to
+  paste into `hardware.yaml`; "Reset" goes back to the values at start.
+- From a terminal instead: `ros2 param set /balance_controller pid.tilt.kp 7.0`
+  (decimal numbers only; settings like the joint names are fixed until a relaunch).
+- `balance_test.py`: switches the robot on if needed, then the same moves every time (stand
+  still, speed steps forward and back, a turn, a box thrown at it) and prints a score card.
+  `--log` adds a line per run to a CSV to compare gain sets, `--dump` saves the raw samples,
+  `--skip hit` without the box.
+- Tuner buttons: Power on / Power off, and Restart (wheels off, legs fold, robot put back
+  upright at the start spot, switched off; works any number of times).
+- Picked up: a wheel spinning faster than the robot can drive (`lift.speed`, 1.2 m/s) means
+  it is off the ground. It keeps balancing the tilt but drops the speed correction and brakes
+  the wheels, so it lands balancing instead of shooting off (`lift:` in `hardware.yaml`).
+- Slider values are lost on relaunch: copy the good ones into `hardware.yaml`.
 
 ### Making a map
 

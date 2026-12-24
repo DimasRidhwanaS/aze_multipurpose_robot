@@ -22,28 +22,33 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("right_wheel_joint", "right_wheel_joint");
   node->declare_parameter("imu_sensor", "imu_sensor");
   node->declare_parameter("wheel_radius", 0.05);
-  node->declare_parameter("max_wheel_torque", 0.8);
+  declare_slider(node, "max_wheel_torque", 0.8, 0.05, 1.5, "N m, wheel torque limit");
   node->declare_parameter("cmd_vel_topic", "/cmd_vel");
-  node->declare_parameter("cmd_vel_timeout", 0.5);
-  node->declare_parameter("max_speed", 0.5);
-  node->declare_parameter("max_yaw_rate", 2.0);
-  node->declare_parameter("max_accel", 0.5);
-  node->declare_parameter("fall_angle", 0.6);
-  node->declare_parameter("rearm_angle", 0.1);
-  node->declare_parameter("rearm_time", 0.5);
-  node->declare_parameter("rearm_rate", 0.5);
+  declare_slider(node, "cmd_vel_timeout", 0.5, 0.05, 2.0, "s without /cmd_vel before stopping");
+  declare_slider(node, "max_speed", 0.5, 0.05, 2.0, "m/s");
+  declare_slider(node, "max_yaw_rate", 2.0, 0.1, 5.0, "rad/s");
+  declare_slider(node, "max_accel", 0.5, 0.05, 3.0, "m/s^2, speed command ramp");
+  declare_slider(node, "fall_angle", 0.6, 0.1, 1.5, "rad, past this it counts as fallen: wheels off");
+  declare_slider(node, "rearm_angle", 0.1, 0.01, 0.5, "rad, upright enough to start balancing");
+  declare_slider(node, "rearm_time", 0.5, 0.0, 3.0, "s upright before balancing again after a fall");
+  declare_slider(node, "rearm_rate", 0.5, 0.05, 3.0, "rad/s, still enough to start balancing");
   node->declare_parameter("debug_rate", 50.0);
   node->declare_parameter("law", "pid");
   node->declare_parameter("start_powered", true);
+  node->declare_parameter("lift.enabled", true);
+  declare_slider(node, "lift.speed", 1.2, 0.3, 5.0, "m/s of one wheel that counts as off the ground");
+  declare_slider(node, "lift.time", 0.1, 0.0, 1.0, "s above lift.speed before it counts");
+  declare_slider(node, "lift.brake", 0.02, 0.0, 0.2, "N m per rad/s, wheel brake while lifted");
+  declare_slider(node, "lift.rearm_time", 0.5, 0.0, 3.0, "s with both wheels under 0.3 m/s before full balancing again");
   node->declare_parameter("legs.enabled", false);
   node->declare_parameter("legs.hip_joints", std::vector<std::string>{
     "left_front_hip_joint", "left_rear_hip_joint", "right_front_hip_joint", "right_rear_hip_joint"});
   node->declare_parameter("legs.bend_signs", std::vector<double>{-1.0, 1.0, -1.0, 1.0});
-  node->declare_parameter("legs.rest_bend", 1.85);
-  node->declare_parameter("legs.start_bend", 0.6);
-  node->declare_parameter("legs.stand_bend", 0.0);
-  node->declare_parameter("legs.rise_delay", 1.0);
-  node->declare_parameter("legs.rise_rate", 0.3);
+  declare_slider(node, "legs.rest_bend", 1.85, 0.0, 2.0, "rad, legs folded when resting off");
+  declare_slider(node, "legs.start_bend", 0.6, 0.0, 2.0, "rad, crouch at the start and after a fall");
+  declare_slider(node, "legs.stand_bend", 0.0, 0.0, 2.0, "rad, standing height (0 = full)");
+  declare_slider(node, "legs.rise_delay", 1.0, 0.0, 5.0, "s balancing before rising");
+  declare_slider(node, "legs.rise_rate", 0.3, 0.01, 2.0, "rad/s, how fast the legs rise");
   // every known law declares its parameters, so any of them can be picked in the config
   for (const auto & name : {"pid"}) {
     make_law(name)->declare(node, std::string(name) + ".");
@@ -76,13 +81,19 @@ InterfaceConfiguration BalanceController::state_interface_configuration() const
   return {interface_configuration_type::INDIVIDUAL, names};
 }
 
-CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
+namespace
+{
+// parameters that can change while running (ros2 param set), besides the law's own
+const std::vector<std::string> LIVE_PARAMS{
+  "max_wheel_torque", "cmd_vel_timeout", "max_speed", "max_yaw_rate", "max_accel",
+  "fall_angle", "rearm_angle", "rearm_time", "rearm_rate",
+  "legs.rest_bend", "legs.start_bend", "legs.stand_bend", "legs.rise_delay", "legs.rise_rate",
+  "lift.speed", "lift.time", "lift.brake", "lift.rearm_time"};
+}
+
+void BalanceController::load_live_params()
 {
   auto node = get_node();
-  left_wheel_ = node->get_parameter("left_wheel_joint").as_string();
-  right_wheel_ = node->get_parameter("right_wheel_joint").as_string();
-  imu_ = node->get_parameter("imu_sensor").as_string();
-  wheel_radius_ = node->get_parameter("wheel_radius").as_double();
   max_torque_ = node->get_parameter("max_wheel_torque").as_double();
   cmd_timeout_ = node->get_parameter("cmd_vel_timeout").as_double();
   max_speed_ = node->get_parameter("max_speed").as_double();
@@ -92,17 +103,73 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
   rearm_angle_ = node->get_parameter("rearm_angle").as_double();
   rearm_time_ = node->get_parameter("rearm_time").as_double();
   rearm_rate_ = node->get_parameter("rearm_rate").as_double();
-  debug_rate_ = node->get_parameter("debug_rate").as_double();
-  law_name_ = node->get_parameter("law").as_string();
-  start_powered_ = node->get_parameter("start_powered").as_bool();
-  legs_enabled_ = node->get_parameter("legs.enabled").as_bool();
-  hip_joints_ = node->get_parameter("legs.hip_joints").as_string_array();
-  bend_signs_ = node->get_parameter("legs.bend_signs").as_double_array();
   rest_bend_ = node->get_parameter("legs.rest_bend").as_double();
   start_bend_ = node->get_parameter("legs.start_bend").as_double();
   stand_bend_ = node->get_parameter("legs.stand_bend").as_double();
   rise_delay_ = node->get_parameter("legs.rise_delay").as_double();
   rise_rate_ = node->get_parameter("legs.rise_rate").as_double();
+  lift_speed_ = node->get_parameter("lift.speed").as_double();
+  lift_time_ = node->get_parameter("lift.time").as_double();
+  lift_brake_ = node->get_parameter("lift.brake").as_double();
+  lift_rearm_time_ = node->get_parameter("lift.rearm_time").as_double();
+}
+
+std::string BalanceController::check_param(const rclcpp::Parameter & p) const
+{
+  const std::string & name = p.get_name();
+  const std::string law_prefix = law_name_ + ".";
+  if (name.rfind(law_prefix, 0) == 0) {
+    std::string why = law_ ? law_->check(p, law_prefix) : "";
+    if (why.empty() && name == law_prefix + "speed.max_lean" && p.as_double() >= fall_angle_) {
+      why = "must be below fall_angle (" + std::to_string(fall_angle_) + ")";
+    }
+    return why;
+  }
+  if (std::find(LIVE_PARAMS.begin(), LIVE_PARAMS.end(), name) == LIVE_PARAMS.end()) {
+    // other laws' parameters can be set freely: they are only read when that law is picked
+    if (name.find('.') != std::string::npos && name.rfind("legs.", 0) != 0) {
+      return "";
+    }
+    return "fixed at startup: change it in the config and relaunch";
+  }
+  if (p.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE) {
+    return "must be a decimal number (e.g. 1.0, not 1)";
+  }
+  const double v = p.as_double();
+  if (name.rfind("legs.", 0) == 0 && name.find("bend") != std::string::npos) {
+    return (v >= 0.0 && v <= 2.0) ? "" : "must be between 0 and 2.0 rad";
+  }
+  if (name == "rearm_time" || name == "legs.rise_delay" || name == "lift.time" || name == "lift.brake" ||
+      name == "lift.rearm_time") {
+    return v >= 0.0 ? "" : "must not be negative";
+  }
+  if (v <= 0.0) {
+    return "must be above 0";
+  }
+  if (name == "fall_angle") {
+    const double lean = get_node()->get_parameter(law_prefix + "speed.max_lean").as_double();
+    if (v <= lean || v > 1.5) {
+      return "must be above speed.max_lean (" + std::to_string(lean) + ") and at most 1.5 rad";
+    }
+  }
+  return "";
+}
+
+CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
+{
+  auto node = get_node();
+  left_wheel_ = node->get_parameter("left_wheel_joint").as_string();
+  right_wheel_ = node->get_parameter("right_wheel_joint").as_string();
+  imu_ = node->get_parameter("imu_sensor").as_string();
+  wheel_radius_ = node->get_parameter("wheel_radius").as_double();
+  debug_rate_ = node->get_parameter("debug_rate").as_double();
+  law_name_ = node->get_parameter("law").as_string();
+  start_powered_ = node->get_parameter("start_powered").as_bool();
+  lift_enabled_ = node->get_parameter("lift.enabled").as_bool();
+  legs_enabled_ = node->get_parameter("legs.enabled").as_bool();
+  hip_joints_ = node->get_parameter("legs.hip_joints").as_string_array();
+  bend_signs_ = node->get_parameter("legs.bend_signs").as_double_array();
+  load_live_params();
   if (legs_enabled_ && hip_joints_.size() != bend_signs_.size()) {
     RCLCPP_ERROR(node->get_logger(), "legs.hip_joints and legs.bend_signs must have the same length");
     return CallbackReturn::ERROR;
@@ -114,6 +181,24 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
     return CallbackReturn::ERROR;
   }
   law_->load(node, law_name_ + ".");
+
+  // live tuning
+  param_check_cb_ = node->add_on_set_parameters_callback(
+    [this](const std::vector<rclcpp::Parameter> & params) {
+      rcl_interfaces::msg::SetParametersResult result;
+      result.successful = true;
+      for (const auto & p : params) {
+        const std::string why = check_param(p);
+        if (!why.empty()) {
+          result.successful = false;
+          result.reason = p.get_name() + ": " + why;
+          break;
+        }
+      }
+      return result;
+    });
+  param_done_cb_ = node->add_post_set_parameters_callback(
+    [this](const std::vector<rclcpp::Parameter> &) { params_dirty_ = true; });
 
   cmd_sub_ = node->create_subscription<geometry_msgs::msg::TwistStamped>(
     node->get_parameter("cmd_vel_topic").as_string(), rclcpp::SystemDefaultsQoS(),
@@ -131,6 +216,13 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
       power_request_ = req->data ? 1 : 0;
       res->success = true;
       res->message = req->data ? "powering on" : "powering off";
+    });
+  park_srv_ = node->create_service<std_srvs::srv::Trigger>(
+    "~/park", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+                     std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+      power_request_ = 2;
+      res->success = true;
+      res->message = "parking: wheels off, legs folding";
     });
 
   state_pub_raw_ = node->create_publisher<std_msgs::msg::String>(
@@ -181,8 +273,12 @@ void BalanceController::set_mode(Mode mode, const std::string & why)
     return;
   }
   mode_ = mode;
-  const char * names[] = {"WAITING", "BALANCING", "FALLEN", "OFF", "PARK"};
-  pending_state_ = std::string(names[static_cast<int>(mode)]) + ": " + why;
+  const char * names[] = {"WAITING", "BALANCING", "FALLEN", "OFF", "PARK", "LIFTED"};
+  const std::string text = std::string(names[static_cast<int>(mode)]) + ": " + why;
+  RCLCPP_INFO(get_node()->get_logger(), "%s", text.c_str());
+  if (pending_states_.size() < 16) {
+    pending_states_.push_back(text);
+  }
 }
 
 double BalanceController::measured_bend() const
@@ -239,9 +335,20 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   const double yaw_cmd = fresh ? std::clamp(cmd.yaw_rate, -max_yaw_rate_, max_yaw_rate_) : 0.0;
   speed_ref_ += std::clamp(speed_cmd - speed_ref_, -max_accel_ * dt, max_accel_ * dt);
 
+  // live tuning: a ros2 param set was accepted
+  if (params_dirty_.exchange(false)) {
+    load_live_params();
+    law_->load(get_node(), law_name_ + ".");
+    RCLCPP_INFO(get_node()->get_logger(), "parameters updated");
+  }
+
   // power switch
   const int power = power_request_.exchange(-1);
-  if (power == 0 && mode_ != Mode::OFF) {
+  if (power == 2 && legs_enabled_) {
+    upright_time_ = 0.0;
+    has_fallen_ = false;
+    set_mode(Mode::PARK, "parking: wheels off, legs folded, waiting to rest level");
+  } else if (power == 0 && mode_ != Mode::OFF) {
     set_mode(Mode::OFF, "powered off");
   } else if (power == 1 && (mode_ == Mode::OFF || mode_ == Mode::PARK)) {
     upright_time_ = 0.0;
@@ -256,6 +363,26 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   switch (mode_) {
     case Mode::OFF:
       break;
+    case Mode::LIFTED: {
+      if (std::abs(pitch) > fall_angle_) {
+        lift_timer_ = 0.0;
+        has_fallen_ = true;
+        set_mode(Mode::FALLEN, "lifted and tilted past fall_angle, wheels off");
+        break;
+      }
+      // tilt balance only: speed and its command held at 0, so the speed loop adds nothing
+      out = law_->update({pitch, pitch_rate, 0.0, yaw_rate, 0.0, 0.0, dt});
+      // back on the ground: the wheels can no longer spin freely
+      const bool slow = std::max(std::abs(s[LEFT_VEL]), std::abs(s[RIGHT_VEL])) * wheel_radius_ < 0.3;
+      lift_timer_ = slow ? lift_timer_ + dt : 0.0;
+      if (lift_timer_ >= lift_rearm_time_) {
+        lift_timer_ = 0.0;
+        law_->reset();
+        speed_ref_ = 0.0;
+        set_mode(Mode::BALANCING, "back on the ground, balancing");
+      }
+      break;
+    }
     case Mode::PARK: {
       // resting level on wheels and rest feet (start_low.py put it there): let go
       const bool still = std::abs(pitch) < rearm_angle_ && std::abs(pitch_rate) < rearm_rate_;
@@ -287,6 +414,18 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
         set_mode(Mode::FALLEN, "tilted past fall_angle, wheels off");
         break;
       }
+      // off the ground: a wheel spins faster than the robot can drive
+      if (lift_enabled_) {
+        const bool fast = std::max(std::abs(s[LEFT_VEL]), std::abs(s[RIGHT_VEL])) * wheel_radius_ > lift_speed_;
+        lift_timer_ = fast ? lift_timer_ + dt : 0.0;
+        if (lift_timer_ > lift_time_) {
+          lift_timer_ = 0.0;
+          law_->reset();
+          speed_ref_ = 0.0;
+          set_mode(Mode::LIFTED, "wheels off the ground: braking, waiting to be set down");
+          break;
+        }
+      }
       out = law_->update({pitch, pitch_rate, speed, yaw_rate, speed_ref_, yaw_cmd, dt});
       break;
   }
@@ -306,6 +445,10 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
       bend_ = start_bend_;   // crouch: safer after a fall
     }                        // else: hold where the legs were (start, or just powered on)
   }
+  if (mode_ == Mode::LIFTED) {
+    // tilt balance, plus a brake against the wheels' spin (like shorting a motor)
+    write_torques(out.left_torque - lift_brake_ * s[LEFT_VEL], out.right_torque - lift_brake_ * s[RIGHT_VEL]);
+  }
   if (mode_ == Mode::OFF) {
     // limp: each hip is told to stay where it is, so the motor only damps (like a switched-off
     // motor being back-driven)
@@ -319,10 +462,10 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
     write_legs(bend_);
   }
 
-  if (!pending_state_.empty() && state_pub_->trylock()) {
-    state_pub_->msg_.data = pending_state_;
+  if (!pending_states_.empty() && state_pub_->trylock()) {
+    state_pub_->msg_.data = pending_states_.front();
     state_pub_->unlockAndPublish();
-    pending_state_.clear();
+    pending_states_.pop_front();
   }
   debug_elapsed_ += dt;
   if (debug_rate_ > 0.0 && debug_elapsed_ >= 1.0 / debug_rate_ && debug_pub_->trylock()) {

@@ -39,6 +39,34 @@ wheel_effort_controller:         # /wheel_effort_controller/commands  [left, rig
 
 # Balance (MuJoCo, main.launch.py balance:=true). Drives the wheels from /cmd_vel.
 # Defaults and notes: aze_balance_controller/config/balance_controller.yaml
+# ---------------------------------------------------------------------------------------------
+# Balance tuning guide (MuJoCo)
+#   Tools (no relaunch needed):
+#     ros2 launch aze_balance_controller tune.launch.py      slider window for every gain + live plots
+#     ros2 param set /balance_controller pid.tilt.kp 7.0     same, from the terminal
+#     ros2 run aze_balance_controller balance_test.py        standard moves + score card
+#       --log ~/tuning.csv --note "kp 7"                     keep a line per gain set to compare
+#   Slider and param-set values are lost on relaunch: copy the good ones into this file.
+#
+#   How it works: speed loop -> target lean -> tilt loop -> wheel torque; yaw loop on the side.
+#     the speed loop leans the robot to speed up or slow down, the tilt loop drives the wheels
+#     under the body to hold that lean.
+#
+#   Order: tilt first (inner loop), then speed, then yaw. Speed gains = 0 while tuning tilt.
+#   1. tilt.kp   too low: sags and falls slowly, too high: fast buzzing/shaking.
+#                Raise until it holds up firmly, then back off a little.
+#      tilt.kd   too low: rocks back and forth after a push, too high: jittery torque (plot).
+#                Raise until a push dies out in about one swing.
+#      balance_pitch  if it keeps rolling one way when told to stand still: lean set by the
+#                centre of mass. Set it to the "still: lean" from the score card.
+#   2. speed.kp  too low: slow to reach speed, drifts, too high: rocks while driving.
+#      speed.ki  removes the remaining speed error and drift; too high: slow, big overshoot
+#                and rolling back after a stop ("stop, rolls back" in the score card).
+#      max_lean  caps how hard it accelerates. filter: more = smoother, but later.
+#   3. yaw.kp / yaw.ki   turn tracking; too high: wiggles while turning.
+#   Watch "wheel torque at the limit": above a few % the motors are saturating, the gains are
+#   asking for more than max_wheel_torque.
+# ---------------------------------------------------------------------------------------------
 balance_controller:
   ros__parameters:
     type: aze_balance_controller/BalanceController
@@ -61,6 +89,12 @@ balance_controller:
                                 #   reset_world puts it upright; use ~0.5 on a real robot)
     debug_rate: 50.0            # Hz on ~/debug, 0 = off
     start_powered: false        # false: starts OFF (limp), switch on with ~/power
+    lift:                       # picked up: a wheel spinning faster than it can drive = off the ground
+      enabled: true
+      speed: 1.2                # m/s of one wheel (above max_speed + turning)
+      time: 0.1                 # s above that before it counts
+      brake: 0.02               # N m per rad/s: wheels braked while lifted (tilt balance keeps running)
+      rearm_time: 0.5           # s with both wheels under 0.3 m/s (set down) before full balancing again
 
     legs:                       # leg bend, with all four hips (instead of hip_position_controller)
       enabled: true

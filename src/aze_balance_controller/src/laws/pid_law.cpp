@@ -13,17 +13,40 @@ double clamp(double v, double limit) { return std::clamp(v, -limit, limit); }
 
 void PidLaw::declare(const std::shared_ptr<rclcpp_lifecycle::LifecycleNode> & node, const std::string & p)
 {
-  node->declare_parameter(p + "speed.kp", 0.0);
-  node->declare_parameter(p + "speed.ki", 0.0);
-  node->declare_parameter(p + "speed.i_max", 0.1);
-  node->declare_parameter(p + "speed.max_lean", 0.15);
-  node->declare_parameter(p + "speed.filter", 0.05);
-  node->declare_parameter(p + "tilt.kp", 0.0);
-  node->declare_parameter(p + "tilt.kd", 0.0);
-  node->declare_parameter(p + "tilt.balance_pitch", 0.0);
-  node->declare_parameter(p + "yaw.kp", 0.0);
-  node->declare_parameter(p + "yaw.ki", 0.0);
-  node->declare_parameter(p + "yaw.i_max", 0.2);
+  // slider ranges in rqt_reconfigure (values outside are refused)
+  declare_slider(node, p + "speed.kp", 0.0, 0.0, 1.0, "rad of lean per m/s of speed error");
+  declare_slider(node, p + "speed.ki", 0.0, 0.0, 1.0, "rad of lean per m of accumulated speed error");
+  declare_slider(node, p + "speed.i_max", 0.1, 0.0, 0.3, "rad, limit of the integral part");
+  declare_slider(node, p + "speed.max_lean", 0.15, 0.01, 0.5, "rad, most the speed loop may lean the robot");
+  declare_slider(node, p + "speed.filter", 0.05, 0.0, 0.5, "s, low-pass on the measured speed");
+  declare_slider(node, p + "tilt.kp", 0.0, 0.0, 20.0, "N m per rad of tilt error");
+  declare_slider(node, p + "tilt.kd", 0.0, 0.0, 2.0, "N m per rad/s of tilt rate");
+  declare_slider(node, p + "tilt.balance_pitch", 0.0, -0.3, 0.3, "rad, pitch where it balances (centre of mass offset)");
+  declare_slider(node, p + "yaw.kp", 0.0, 0.0, 0.5, "N m per rad/s of turn error");
+  declare_slider(node, p + "yaw.ki", 0.0, 0.0, 0.5, "N m per rad of accumulated turn error");
+  declare_slider(node, p + "yaw.i_max", 0.2, 0.0, 0.5, "N m, limit of the integral part");
+}
+
+std::string PidLaw::check(const rclcpp::Parameter & param, const std::string & p) const
+{
+  if (param.get_type() != rclcpp::ParameterType::PARAMETER_DOUBLE) {
+    return "must be a decimal number (e.g. 6.0, not 6)";
+  }
+  const std::string name = param.get_name().substr(p.size());
+  const double v = param.as_double();
+  if (name == "tilt.balance_pitch") {
+    return std::abs(v) <= 0.3 ? "" : "must be within +-0.3 rad";
+  }
+  if (v < 0.0) {
+    return "must not be negative";
+  }
+  if (name == "speed.max_lean" && (v <= 0.0 || v > 0.5)) {
+    return "must be above 0 and at most 0.5 rad";
+  }
+  if (name == "speed.filter" && v > 1.0) {
+    return "must be at most 1.0 s";
+  }
+  return "";
 }
 
 void PidLaw::load(const std::shared_ptr<rclcpp_lifecycle::LifecycleNode> & node, const std::string & p)

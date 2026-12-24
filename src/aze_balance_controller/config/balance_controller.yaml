@@ -21,6 +21,12 @@ balance_controller:
     rearm_time: 0.5             # s ...and after a fall, held there this long
     debug_rate: 50.0            # Hz on ~/debug, 0 = off
     start_powered: true         # false: starts OFF (limp), switch on with ~/power
+    lift:                       # picked up: a wheel spinning faster than it can drive = off the ground
+      enabled: true
+      speed: 1.2                # m/s of one wheel (above max_speed + turning)
+      time: 0.1                 # s above that before it counts
+      brake: 0.02               # N m per rad/s: wheels braked while lifted (tilt balance keeps running)
+      rearm_time: 0.5           # s with both wheels under 0.3 m/s (set down) before full balancing again
 
     legs:                       # leg bend, with all four hips (instead of hip_position_controller)
       enabled: true

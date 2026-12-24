@@ -14,6 +14,7 @@ class PidLaw : public BalanceLaw
 {
 public:
   void declare(const std::shared_ptr<rclcpp_lifecycle::LifecycleNode> & node, const std::string & prefix) override;
+  std::string check(const rclcpp::Parameter & param, const std::string & prefix) const override;
   void load(const std::shared_ptr<rclcpp_lifecycle::LifecycleNode> & node, const std::string & prefix) override;
   void reset() override;
   BalanceOutput update(const BalanceInput & in) override;

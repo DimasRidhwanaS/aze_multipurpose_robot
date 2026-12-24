@@ -11,11 +11,17 @@
 //   BALANCING the balance law runs
 //   FALLEN    |pitch| > fall_angle: torque off at once, then back to WAITING
 //   OFF       powered off: wheels off, hips limp (they follow where the legs are pushed)
+//   LIFTED    a wheel spins faster than lift.speed for lift.time (off the ground: nothing to push
+//             against). Keeps balancing the tilt, so it lands balancing, but without the speed
+//             loop (no stored-up correction to shoot off with) and with the wheels braked.
+//             Back to BALANCING once both wheels are under 0.3 m/s for lift.rearm_time
 //   PARK      start with start_powered: false: legs held folded at legs.rest_bend until the robot
 //             rests level (on wheels and rest feet), then OFF
 //   Power on from OFF/PARK: balancing starts and the legs rise from where they are.
 //
-// Power: service ~/power (std_srvs/SetBool). start_powered: false starts OFF, like a robot
+// Power: service ~/power (std_srvs/SetBool). ~/park (std_srvs/Trigger): wheels off, legs fold to
+// rest_bend, PARK (for a restart: then start_low.py puts it back on the floor).
+// Power: start_powered: false starts OFF, like a robot
 // that has just been switched on at the wall but not energized.
 //
 // Topics: <cmd_vel_topic> (TwistStamped in), ~/state (String), ~/debug (Float64MultiArray:
@@ -23,6 +29,7 @@
 #pragma once
 
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <string>
 #include <vector>
@@ -35,6 +42,7 @@
 #include "std_msgs/msg/float64_multi_array.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "std_srvs/srv/set_bool.hpp"
+#include "std_srvs/srv/trigger.hpp"
 
 namespace aze_balance_controller
 {
@@ -51,7 +59,7 @@ public:
   controller_interface::return_type update(const rclcpp::Time & time, const rclcpp::Duration & period) override;
 
 private:
-  enum class Mode { WAITING, BALANCING, FALLEN, OFF, PARK };
+  enum class Mode { WAITING, BALANCING, FALLEN, OFF, PARK, LIFTED };
   struct Command { double speed = 0.0, yaw_rate = 0.0; unsigned long seq = 0; };
 
   void set_mode(Mode mode, const std::string & why);
@@ -73,8 +81,15 @@ private:
   double bend_ = 0.0, balancing_time_ = 0.0;
   // power
   bool start_powered_ = true;
-  std::atomic<int> power_request_{-1};   // -1 none, 0 off, 1 on (from the service thread)
+  std::atomic<int> power_request_{-1};   // -1 none, 0 off, 1 on, 2 park (from the service threads)
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr park_srv_;
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr power_srv_;
+  // live tuning: ros2 param set checks the value (check_param), then update() reloads
+  std::atomic<bool> params_dirty_{false};
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr param_check_cb_;
+  rclcpp::node_interfaces::PostSetParametersCallbackHandle::SharedPtr param_done_cb_;
+  void load_live_params();
+  std::string check_param(const rclcpp::Parameter & param) const;
   std::unique_ptr<BalanceLaw> law_;
 
   // /cmd_vel from a normal thread to the control loop
@@ -94,8 +109,11 @@ private:
 
   Mode mode_ = Mode::WAITING;
   double upright_time_ = 0.0;
+  // lifted (wheels off the ground)
+  bool lift_enabled_ = true;
+  double lift_speed_ = 1.2, lift_time_ = 0.1, lift_brake_ = 0.02, lift_rearm_time_ = 0.5, lift_timer_ = 0.0;
   bool has_fallen_ = false;   // since activation: then rearming needs rearm_time upright
-  std::string pending_state_;
+  std::deque<std::string> pending_states_;   // every mode change, published in order
 };
 
 }  // namespace aze_balance_controller
