@@ -16,7 +16,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 
-PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'test_stand', 'controllers']
+PASS_ON = ['world', 'gui', 'name', 'x', 'y', 'z', 'yaw', 'test_stand', 'controllers', 'balance']
 
 
 def launch_setup(context):
@@ -41,6 +41,7 @@ def generate_launch_description():
         DeclareLaunchArgument('z', default_value='0.01'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         DeclareLaunchArgument('test_stand', default_value='false', description='MuJoCo: body fixed in the air'),
+        DeclareLaunchArgument('balance', default_value='true', description='MuJoCo: run the balance controller'),
         DeclareLaunchArgument('controllers', default_value='', description='MuJoCo: ros2_control controllers yaml (default: the package one)'),
         OpaqueFunction(function=launch_setup),
     ])

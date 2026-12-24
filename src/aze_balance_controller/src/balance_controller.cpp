@@ -1,0 +1,220 @@
+#include "aze_balance_controller/balance_controller.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "pluginlib/class_list_macros.hpp"
+
+namespace aze_balance_controller
+{
+
+using controller_interface::CallbackReturn;
+using controller_interface::interface_configuration_type;
+using controller_interface::InterfaceConfiguration;
+
+// state interface order (see state_interface_configuration)
+enum { LEFT_VEL, RIGHT_VEL, QX, QY, QZ, QW, GX, GY, GZ };
+
+CallbackReturn BalanceController::on_init()
+{
+  auto node = get_node();
+  node->declare_parameter("left_wheel_joint", "left_wheel_joint");
+  node->declare_parameter("right_wheel_joint", "right_wheel_joint");
+  node->declare_parameter("imu_sensor", "imu_sensor");
+  node->declare_parameter("wheel_radius", 0.05);
+  node->declare_parameter("max_wheel_torque", 0.8);
+  node->declare_parameter("cmd_vel_topic", "/cmd_vel");
+  node->declare_parameter("cmd_vel_timeout", 0.5);
+  node->declare_parameter("max_speed", 0.5);
+  node->declare_parameter("max_yaw_rate", 2.0);
+  node->declare_parameter("max_accel", 0.5);
+  node->declare_parameter("fall_angle", 0.6);
+  node->declare_parameter("rearm_angle", 0.1);
+  node->declare_parameter("rearm_time", 0.5);
+  node->declare_parameter("rearm_rate", 0.5);
+  node->declare_parameter("debug_rate", 50.0);
+  node->declare_parameter("law", "pid");
+  // every known law declares its parameters, so any of them can be picked in the config
+  for (const auto & name : {"pid"}) {
+    make_law(name)->declare(node, std::string(name) + ".");
+  }
+  return CallbackReturn::SUCCESS;
+}
+
+InterfaceConfiguration BalanceController::command_interface_configuration() const
+{
+  return {interface_configuration_type::INDIVIDUAL, {left_wheel_ + "/effort", right_wheel_ + "/effort"}};
+}
+
+InterfaceConfiguration BalanceController::state_interface_configuration() const
+{
+  return {interface_configuration_type::INDIVIDUAL,
+          {left_wheel_ + "/velocity", right_wheel_ + "/velocity",
+           imu_ + "/orientation.x", imu_ + "/orientation.y", imu_ + "/orientation.z", imu_ + "/orientation.w",
+           imu_ + "/angular_velocity.x", imu_ + "/angular_velocity.y", imu_ + "/angular_velocity.z"}};
+}
+
+CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
+{
+  auto node = get_node();
+  left_wheel_ = node->get_parameter("left_wheel_joint").as_string();
+  right_wheel_ = node->get_parameter("right_wheel_joint").as_string();
+  imu_ = node->get_parameter("imu_sensor").as_string();
+  wheel_radius_ = node->get_parameter("wheel_radius").as_double();
+  max_torque_ = node->get_parameter("max_wheel_torque").as_double();
+  cmd_timeout_ = node->get_parameter("cmd_vel_timeout").as_double();
+  max_speed_ = node->get_parameter("max_speed").as_double();
+  max_yaw_rate_ = node->get_parameter("max_yaw_rate").as_double();
+  max_accel_ = node->get_parameter("max_accel").as_double();
+  fall_angle_ = node->get_parameter("fall_angle").as_double();
+  rearm_angle_ = node->get_parameter("rearm_angle").as_double();
+  rearm_time_ = node->get_parameter("rearm_time").as_double();
+  rearm_rate_ = node->get_parameter("rearm_rate").as_double();
+  debug_rate_ = node->get_parameter("debug_rate").as_double();
+  law_name_ = node->get_parameter("law").as_string();
+
+  law_ = make_law(law_name_);
+  if (!law_) {
+    RCLCPP_ERROR(node->get_logger(), "Unknown balance law '%s' (known: pid)", law_name_.c_str());
+    return CallbackReturn::ERROR;
+  }
+  law_->load(node, law_name_ + ".");
+
+  cmd_sub_ = node->create_subscription<geometry_msgs::msg::TwistStamped>(
+    node->get_parameter("cmd_vel_topic").as_string(), rclcpp::SystemDefaultsQoS(),
+    [this](const geometry_msgs::msg::TwistStamped::SharedPtr msg) {
+      Command c;
+      c.speed = msg->twist.linear.x;
+      c.yaw_rate = msg->twist.angular.z;
+      c.seq = ++cmd_seq_;
+      cmd_buffer_.writeFromNonRT(c);
+    });
+
+  state_pub_raw_ = node->create_publisher<std_msgs::msg::String>(
+    "~/state", rclcpp::QoS(1).transient_local());
+  state_pub_ = std::make_unique<realtime_tools::RealtimePublisher<std_msgs::msg::String>>(state_pub_raw_);
+  debug_pub_raw_ = node->create_publisher<std_msgs::msg::Float64MultiArray>("~/debug", rclcpp::SystemDefaultsQoS());
+  debug_pub_ = std::make_unique<realtime_tools::RealtimePublisher<std_msgs::msg::Float64MultiArray>>(debug_pub_raw_);
+
+  RCLCPP_INFO(node->get_logger(), "Balance law: %s", law_name_.c_str());
+  return CallbackReturn::SUCCESS;
+}
+
+CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
+{
+  if (command_interfaces_.size() != 2 || state_interfaces_.size() != 9) {
+    RCLCPP_ERROR(get_node()->get_logger(), "Wrong number of interfaces");
+    return CallbackReturn::ERROR;
+  }
+  cmd_buffer_.writeFromNonRT(Command{});
+  last_seq_ = 0;
+  speed_ref_ = 0.0;
+  upright_time_ = 0.0;
+  has_fallen_ = false;
+  mode_ = Mode::FALLEN;   // so the WAITING message below is published
+  set_mode(Mode::WAITING, "waiting for the robot to be upright");
+  write_torques(0.0, 0.0);
+  return CallbackReturn::SUCCESS;
+}
+
+CallbackReturn BalanceController::on_deactivate(const rclcpp_lifecycle::State &)
+{
+  write_torques(0.0, 0.0);
+  return CallbackReturn::SUCCESS;
+}
+
+void BalanceController::set_mode(Mode mode, const std::string & why)
+{
+  if (mode == mode_) {
+    return;
+  }
+  mode_ = mode;
+  const char * names[] = {"WAITING", "BALANCING", "FALLEN"};
+  pending_state_ = std::string(names[static_cast<int>(mode)]) + ": " + why;
+}
+
+void BalanceController::write_torques(double left, double right)
+{
+  (void)command_interfaces_[0].set_value(std::clamp(left, -max_torque_, max_torque_));
+  (void)command_interfaces_[1].set_value(std::clamp(right, -max_torque_, max_torque_));
+}
+
+controller_interface::return_type BalanceController::update(const rclcpp::Time & time, const rclcpp::Duration & period)
+{
+  const double dt = std::max(period.seconds(), 1e-4);
+  double s[9];
+  for (size_t i = 0; i < 9; ++i) {
+    const auto v = state_interfaces_[i].get_optional<double>();
+    if (!v) {
+      return controller_interface::return_type::OK;   // no fresh data this cycle: keep the last torques
+    }
+    s[i] = *v;
+  }
+  // pitch about y, + = nose down (REP 103)
+  const double pitch = std::asin(std::clamp(2.0 * (s[QW] * s[QY] - s[QZ] * s[QX]), -1.0, 1.0));
+  const double pitch_rate = s[GY];
+  const double yaw_rate = s[GZ];
+  // ground speed: wheel spin relative to the body, plus the body's own rotation
+  const double speed = wheel_radius_ * (0.5 * (s[LEFT_VEL] + s[RIGHT_VEL]) + pitch_rate);
+
+  // latest /cmd_vel; zero after cmd_vel_timeout without a new one
+  const Command cmd = *cmd_buffer_.readFromRT();
+  if (cmd.seq != last_seq_) {
+    last_seq_ = cmd.seq;
+    last_cmd_time_ = time;
+  }
+  const bool fresh = last_seq_ != 0 && (time - last_cmd_time_).seconds() < cmd_timeout_;
+  const double speed_cmd = fresh ? std::clamp(cmd.speed, -max_speed_, max_speed_) : 0.0;
+  const double yaw_cmd = fresh ? std::clamp(cmd.yaw_rate, -max_yaw_rate_, max_yaw_rate_) : 0.0;
+  speed_ref_ += std::clamp(speed_cmd - speed_ref_, -max_accel_ * dt, max_accel_ * dt);
+
+  BalanceOutput out;
+  switch (mode_) {
+    case Mode::WAITING:
+    case Mode::FALLEN: {
+      // upright and still: not just swinging through upright while tumbling
+      const bool upright = std::abs(pitch) < rearm_angle_ && std::abs(pitch_rate) < rearm_rate_;
+      upright_time_ = upright ? upright_time_ + dt : 0.0;
+      if (upright && upright_time_ >= (has_fallen_ ? rearm_time_ : 0.0)) {
+        law_->reset();
+        speed_ref_ = 0.0;
+        set_mode(Mode::BALANCING, "upright, balancing");
+      } else if (mode_ == Mode::FALLEN && std::abs(pitch) < fall_angle_) {
+        set_mode(Mode::WAITING, "waiting for the robot to be upright");
+      }
+      break;
+    }
+    case Mode::BALANCING:
+      if (std::abs(pitch) > fall_angle_) {
+        upright_time_ = 0.0;
+        has_fallen_ = true;
+        set_mode(Mode::FALLEN, "tilted past fall_angle, wheels off");
+        break;
+      }
+      out = law_->update({pitch, pitch_rate, speed, yaw_rate, speed_ref_, yaw_cmd, dt});
+      break;
+  }
+  if (mode_ == Mode::BALANCING) {
+    write_torques(out.left_torque, out.right_torque);
+  } else {
+    write_torques(0.0, 0.0);
+  }
+
+  if (!pending_state_.empty() && state_pub_->trylock()) {
+    state_pub_->msg_.data = pending_state_;
+    state_pub_->unlockAndPublish();
+    pending_state_.clear();
+  }
+  debug_elapsed_ += dt;
+  if (debug_rate_ > 0.0 && debug_elapsed_ >= 1.0 / debug_rate_ && debug_pub_->trylock()) {
+    debug_elapsed_ = 0.0;
+    debug_pub_->msg_.data = {pitch, out.pitch_target, speed, speed_ref_, yaw_rate, yaw_cmd,
+                             out.left_torque, out.right_torque};
+    debug_pub_->unlockAndPublish();
+  }
+  return controller_interface::return_type::OK;
+}
+
+}  // namespace aze_balance_controller
+
+PLUGINLIB_EXPORT_CLASS(aze_balance_controller::BalanceController, controller_interface::ControllerInterface)

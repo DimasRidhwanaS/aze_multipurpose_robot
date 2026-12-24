@@ -54,6 +54,7 @@ ARGS = [
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
+    ('balance', 'true', 'MuJoCo: keep the robot upright and drive it from /cmd_vel (aze_balance_controller)'),
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
     ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
@@ -138,6 +139,7 @@ def launch_setup(context):
                               'world': arg(context, 'world'),
                               'gui': arg(context, 'sim_gui'),
                               'test_stand': arg(context, 'test_stand'),
+                              'balance': arg(context, 'balance'),
                               'controllers': os.path.join(folder, 'hardware.yaml'),
                               'name': robot}.items(),
         ))

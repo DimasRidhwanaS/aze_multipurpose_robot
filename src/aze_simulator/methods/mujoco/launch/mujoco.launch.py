@@ -7,7 +7,11 @@
        joint_state_broadcaster   -> /joint_states
        imu_sensor_broadcaster    -> /imu_sensor_broadcaster/imu
        hip_position_controller   <- /hip_position_controller/commands   (4 hips, rad)
-       wheel_effort_controller   <- /wheel_effort_controller/commands   (2 wheels, N m)
+       balance_controller        <- /cmd_vel   keeps the robot upright and drives it (balance:=true)
+       wheel_effort_controller   <- /wheel_effort_controller/commands   (2 wheels, N m; loaded but
+                                    inactive while balancing, since both drive the wheels)
+     With balance on, the world is reset once the controllers are up, so the robot starts
+     upright with the balance controller already running.
 
 Normally started by aze_interface main.launch.py use_sim:=true simulator:=mujoco, which
 starts robot_state_publisher and passes the model path to the xacro (mujoco_model) so
@@ -17,13 +21,12 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler, Shutdown
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, OpaqueFunction, RegisterEventHandler, Shutdown
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
-CONTROLLERS = ['joint_state_broadcaster', 'imu_sensor_broadcaster',
-               'hip_position_controller', 'wheel_effort_controller']
+CONTROLLERS = ['joint_state_broadcaster', 'imu_sensor_broadcaster', 'hip_position_controller']
 
 
 def model_path(name):
@@ -42,15 +45,32 @@ def launch_setup(context):
                        + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else []),
                        output='screen')
 
+    test_stand = LaunchConfiguration('test_stand').perform(context) == 'true'
+    balance = LaunchConfiguration('balance').perform(context) == 'true' and not test_stand
+    # balance_controller defaults first, so the robot's file only needs what it changes
+    balance_defaults = os.path.join(get_package_share_directory('aze_balance_controller'),
+                                    'config', 'balance_controller.yaml')
     ros2_control = Node(package='mujoco_ros2_control', executable='ros2_control_node',
-                        parameters=[config, {'use_sim_time': True}],
+                        parameters=[balance_defaults, config, {'use_sim_time': True}],
                         output='screen', emulate_tty=True, on_exit=Shutdown())
-    spawner = Node(package='controller_manager', executable='spawner',
-                   arguments=CONTROLLERS + ['--param-file', config, '--controller-manager-timeout', '60'],
-                   parameters=[{'use_sim_time': True}], output='screen')
+    spawn = lambda names, extra=(): Node(
+        package='controller_manager', executable='spawner',
+        arguments=names + ['--param-file', config, '--controller-manager-timeout', '60', *extra],
+        parameters=[{'use_sim_time': True}], output='screen')
+    if not balance:
+        spawner = spawn(CONTROLLERS + ['wheel_effort_controller'])
+        return [build_model,
+                RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner]))]
 
+    spawner = spawn(CONTROLLERS + ['balance_controller'])
+    spare = spawn(['wheel_effort_controller'], ['--inactive'])
+    # the robot has fallen over while everything started: put it back upright
+    reset = ExecuteProcess(cmd=['ros2', 'service', 'call', '/mujoco_ros2_control_node/reset_world',
+                                'mujoco_ros2_control_msgs/srv/ResetWorld', '{}'], output='log')
     return [build_model,
-            RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner]))]
+            RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner])),
+            RegisterEventHandler(OnProcessExit(target_action=spawner, on_exit=[
+                spare, LogInfo(msg='Balance controller up: resetting the world so the robot starts upright'), reset]))]
 
 
 def generate_launch_description():
@@ -61,6 +81,8 @@ def generate_launch_description():
                               description='ros2_control controllers yaml (default: methods/mujoco/config/ros2_controllers.yaml)'),
         DeclareLaunchArgument('test_stand', default_value='false',
                               description='Body fixed in the air, wheels free (bench test of the legs)'),
+        DeclareLaunchArgument('balance', default_value='true',
+                              description='Run the balance controller (not on the test stand)'),
         # accepted so sim.launch.py can pass the same arguments to every method; not used here
         DeclareLaunchArgument('world', default_value='flat'),
         DeclareLaunchArgument('x', default_value='0.0'),

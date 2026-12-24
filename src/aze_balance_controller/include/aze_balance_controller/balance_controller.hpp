@@ -1,0 +1,79 @@
+// BalanceController: keeps a two-wheeled robot upright and drives it from /cmd_vel.
+//
+// Runs inside ros2_control (1 kHz in MuJoCo). Reads the IMU and the wheel speeds, commands
+// the wheel torques. The legs are left to their own controller (hip_position_controller).
+//
+//   WAITING   torque off, until the robot is upright and still (|pitch| < rearm_angle,
+//             |pitch rate| < rearm_rate): at once on start,
+//             held there for rearm_time after a fall
+//   BALANCING the balance law runs
+//   FALLEN    |pitch| > fall_angle: torque off at once, then back to WAITING
+//
+// Topics: <cmd_vel_topic> (TwistStamped in), ~/state (String), ~/debug (Float64MultiArray:
+//   pitch, pitch_target, speed, speed_cmd, yaw_rate, yaw_rate_cmd, left_torque, right_torque)
+#pragma once
+
+#include <atomic>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "aze_balance_controller/laws/balance_law.hpp"
+#include "controller_interface/controller_interface.hpp"
+#include "geometry_msgs/msg/twist_stamped.hpp"
+#include "realtime_tools/realtime_buffer.hpp"
+#include "realtime_tools/realtime_publisher.hpp"
+#include "std_msgs/msg/float64_multi_array.hpp"
+#include "std_msgs/msg/string.hpp"
+
+namespace aze_balance_controller
+{
+
+class BalanceController : public controller_interface::ControllerInterface
+{
+public:
+  controller_interface::CallbackReturn on_init() override;
+  controller_interface::InterfaceConfiguration command_interface_configuration() const override;
+  controller_interface::InterfaceConfiguration state_interface_configuration() const override;
+  controller_interface::CallbackReturn on_configure(const rclcpp_lifecycle::State & previous_state) override;
+  controller_interface::CallbackReturn on_activate(const rclcpp_lifecycle::State & previous_state) override;
+  controller_interface::CallbackReturn on_deactivate(const rclcpp_lifecycle::State & previous_state) override;
+  controller_interface::return_type update(const rclcpp::Time & time, const rclcpp::Duration & period) override;
+
+private:
+  enum class Mode { WAITING, BALANCING, FALLEN };
+  struct Command { double speed = 0.0, yaw_rate = 0.0; unsigned long seq = 0; };
+
+  void set_mode(Mode mode, const std::string & why);
+  void write_torques(double left, double right);
+
+  // parameters
+  std::string left_wheel_, right_wheel_, imu_;
+  double wheel_radius_ = 0.05, max_torque_ = 0.8;
+  double cmd_timeout_ = 0.5, max_speed_ = 0.5, max_yaw_rate_ = 2.0, max_accel_ = 0.5;
+  double fall_angle_ = 0.6, rearm_angle_ = 0.1, rearm_time_ = 0.5, rearm_rate_ = 0.5, debug_rate_ = 50.0;
+  std::string law_name_;
+  std::unique_ptr<BalanceLaw> law_;
+
+  // /cmd_vel from a normal thread to the control loop
+  rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_sub_;
+  realtime_tools::RealtimeBuffer<Command> cmd_buffer_;
+  std::atomic<unsigned long> cmd_seq_{0};
+  unsigned long last_seq_ = 0;
+  rclcpp::Time last_cmd_time_{0, 0, RCL_ROS_TIME};
+  double speed_ref_ = 0.0;   // ramped speed command
+
+  // outputs
+  std::shared_ptr<rclcpp::Publisher<std_msgs::msg::String>> state_pub_raw_;
+  std::unique_ptr<realtime_tools::RealtimePublisher<std_msgs::msg::String>> state_pub_;
+  std::shared_ptr<rclcpp::Publisher<std_msgs::msg::Float64MultiArray>> debug_pub_raw_;
+  std::unique_ptr<realtime_tools::RealtimePublisher<std_msgs::msg::Float64MultiArray>> debug_pub_;
+  double debug_elapsed_ = 0.0;
+
+  Mode mode_ = Mode::WAITING;
+  double upright_time_ = 0.0;
+  bool has_fallen_ = false;   // since activation: then rearming needs rearm_time upright
+  std::string pending_state_;
+};
+
+}  // namespace aze_balance_controller

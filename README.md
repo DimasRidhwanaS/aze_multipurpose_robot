@@ -128,6 +128,25 @@ Route file: `frame`, `loops` (0 = forever), `wait` (s at each point), `on_failur
 Progress is on `/patrol/state`, the route is drawn in RViz. Ctrl-C cancels the current goal
 and the robot stops. Driving by hand and the e-stop always win over the patrol.
 
+### Balancing (MuJoCo)
+
+In MuJoCo the robot balances on its wheels with `aze_balance_controller` (a ros2_control
+controller, simulator only for now) and drives from `/cmd_vel`.
+
+```bash
+ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco             # balancing
+ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco balance:=false   # raw wheel torques
+```
+
+- Gains: `balance_controller` in `aze_interface/config/<robot>/hardware.yaml`
+  (defaults and notes: `aze_balance_controller/config/balance_controller.yaml`).
+- The control law is pluggable: `law: pid` (cascaded: speed PI -> lean, tilt PD -> torque, yaw PI).
+  A new law is one class in `aze_balance_controller/src/laws/` plus a line in `law_factory.cpp`.
+- State on `/balance_controller/state` (WAITING / BALANCING / FALLEN); live values on
+  `/balance_controller/debug` (pitch, target pitch, speed, speed cmd, yaw rate, yaw cmd, torques).
+- Fallen over? Put it back upright:
+  `ros2 service call /mujoco_ros2_control_node/reset_world mujoco_ros2_control_msgs/srv/ResetWorld '{}'`
+
 ### Making a map
 
 Drive around with SLAM on (Nav2 goals or by hand), then save the map. AMCL loads it next time.
@@ -199,6 +218,7 @@ aze_multipurpose_robot/
     ├── aze_models/           robot description (base, sensors, assembled robots)
     ├── aze_simulator/        methods/gazebo, methods/mujoco
     ├── aze_localization/     methods/odom_ekf, methods/amcl, methods/slam_toolbox
+    ├── aze_balance_controller/  balance controller (ros2_control, MuJoCo), pluggable laws
     ├── aze_navigation/       methods/nav2, routes/, scripts/patrol.py
     ├── aze_safety/           collision monitor, e-stop, command timeout
     ├── aze_teleop/           command mux, keyboard / joystick driving

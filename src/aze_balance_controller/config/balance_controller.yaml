@@ -1,0 +1,39 @@
+# Default balance_controller settings. Robots override them in
+# aze_interface/config/<robot>/hardware.yaml (same keys under balance_controller).
+balance_controller:
+  ros__parameters:
+    type: aze_balance_controller/BalanceController
+    left_wheel_joint: left_wheel_joint
+    right_wheel_joint: right_wheel_joint
+    imu_sensor: imu_sensor
+    wheel_radius: 0.05          # m
+    max_wheel_torque: 0.8       # N m per wheel (motor limit)
+
+    cmd_vel_topic: /cmd_vel     # TwistStamped, end of the teleop/nav/safety chain
+    cmd_vel_timeout: 0.5        # s without a command -> stand still
+    max_speed: 0.5              # m/s
+    max_yaw_rate: 2.0           # rad/s
+    max_accel: 0.5              # m/s^2, ramp on the speed command
+
+    fall_angle: 0.6             # rad (~35 deg): beyond this the wheels switch off
+    rearm_angle: 0.1            # rad: balancing starts once this upright (at once on start)...
+    rearm_rate: 0.5             # rad/s ...and this still (not swinging through upright)...
+    rearm_time: 0.5             # s ...and after a fall, held there this long
+    debug_rate: 50.0            # Hz on ~/debug, 0 = off
+
+    law: pid                    # pid (lqr later)
+    pid:
+      speed:                    # speed error (m/s) -> target lean (rad)
+        kp: 0.10
+        ki: 0.05
+        i_max: 0.10             # rad
+        max_lean: 0.15          # rad
+        filter: 0.05            # s, low-pass on the measured speed
+      tilt:                     # lean error (rad) -> wheel torque (N m per wheel)
+        kp: 6.0
+        kd: 0.4
+        balance_pitch: 0.0      # rad, lean at which the robot balances (centre of mass offset)
+      yaw:                      # turn-rate error (rad/s) -> torque difference (N m)
+        kp: 0.05
+        ki: 0.05
+        i_max: 0.2
