@@ -42,7 +42,8 @@ def launch_setup(context):
 
     build_model = Node(package='aze_simulator', executable='mujoco_model.py',
                        arguments=['--out', model_path(name), '--name', name]
-                       + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else []),
+                       + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else [])
+                       + ['--drop-objects', LaunchConfiguration('drop_objects').perform(context)],
                        output='screen')
 
     test_stand = LaunchConfiguration('test_stand').perform(context) == 'true'
@@ -81,6 +82,8 @@ def generate_launch_description():
                               description='ros2_control controllers yaml (default: methods/mujoco/config/ros2_controllers.yaml)'),
         DeclareLaunchArgument('test_stand', default_value='false',
                               description='Body fixed in the air, wheels free (bench test of the legs)'),
+        DeclareLaunchArgument('drop_objects', default_value='0',
+                              description='Add N droppable pyramids (drop them with drop_objects.py)'),
         DeclareLaunchArgument('balance', default_value='true',
                               description='Run the balance controller (not on the test stand)'),
         # accepted so sim.launch.py can pass the same arguments to every method; not used here

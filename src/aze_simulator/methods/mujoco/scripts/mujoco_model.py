@@ -51,6 +51,10 @@ LOOP_SOLIMP = '0.95 0.99 0.001'
 
 # Collision groups: robot geoms touch the floor but not each other.
 FLOOR_CONTYPE, FLOOR_CONAFF = 1, 1
+DROP_CONTYPE, DROP_CONAFF = 1, 3     # droppable objects: hit the floor, the robot and each other
+DROP_SIZE = 0.12                     # m, pyramid base edge (height 0.10)
+DROP_MASS = 0.15                     # kg
+DROP_PARK = (-3.0, -2.0)             # m, where they wait on the floor (in a row along +y)
 ROBOT_CONTYPE, ROBOT_CONAFF = 2, 1
 
 
@@ -99,7 +103,7 @@ def resolve_mesh(uri):
 
 
 # ------------------------------------------------------------------ converter
-def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False):
+def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, drop_objects=0):
     robot = ET.fromstring(urdf_xml)
     name = model_name or robot.get('name', 'robot')
 
@@ -142,6 +146,22 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False):
                   contype=str(FLOOR_CONTYPE), conaffinity=str(FLOOR_CONAFF))
     ET.SubElement(world, 'camera', name='side', pos='0 -1.2 0.35', xyaxes='1 0 0 0 0.2 1', mode='targetbody',
                   target=root)
+
+    # droppable pyramids (--drop-objects N): parked on the floor, drop_objects.py lifts one
+    # above the robot and lets it fall, to disturb the balance
+    if drop_objects:
+        a, h = DROP_SIZE / 2, 0.10
+        ET.SubElement(asset, 'mesh', name='pyramid',
+                      vertex=f'{-a} {-a} 0  {a} {-a} 0  {a} {a} 0  {-a} {a} 0  0 0 {h}')
+    for i in range(drop_objects):
+        body = ET.SubElement(world, 'body', name=f'drop_{i}',
+                             pos=f'{DROP_PARK[0]} {DROP_PARK[1] + 0.4 * i} 0.001')
+        ET.SubElement(body, 'freejoint', name=f'drop_{i}_joint')
+        # inertia is given explicitly in this model (from the URDF), not computed from geoms
+        I = DROP_MASS * DROP_SIZE ** 2 / 10
+        ET.SubElement(body, 'inertial', pos='0 0 0.025', mass=str(DROP_MASS), diaginertia=f'{I} {I} {I}')
+        ET.SubElement(body, 'geom', type='mesh', mesh='pyramid', rgba='0.95 0.55 0.1 1',
+                      contype=str(DROP_CONTYPE), conaffinity=str(DROP_CONAFF), friction='0.8 0.005 0.0001')
 
     meshes = {}
 
@@ -342,12 +362,15 @@ def main():
     ap.add_argument('--view', action='store_true', help='open the MuJoCo viewer afterwards')
     ap.add_argument('--test-stand', action='store_true',
                     help='body fixed in the air, wheels free (bench test of the legs)')
+    ap.add_argument('--drop-objects', type=int, default=0,
+                    help='add N droppable pyramids (for drop_objects.py)')
     ap.add_argument('--hold-legs', action='store_true',
                     help='hip motors hold the standing pose (default: unpowered, the legs fold)')
     args, _ = ap.parse_known_args()   # ignore the --ros-args launch adds
 
     urdf = open(args.urdf).read() if args.urdf else read_robot_description()
-    xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs, test_stand=args.test_stand)
+    xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs, test_stand=args.test_stand,
+                             drop_objects=args.drop_objects)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w') as f:
         f.write(xml)
