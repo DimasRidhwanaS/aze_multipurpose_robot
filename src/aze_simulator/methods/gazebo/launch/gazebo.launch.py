@@ -11,7 +11,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, SetEnvironmentVariable, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -55,6 +55,9 @@ def generate_launch_description():
     # lets Gazebo resolve package://aze_models/... mesh paths
     models_share = os.path.dirname(get_package_share_directory('aze_models'))
     return LaunchDescription([
+        # Gazebo talks to itself on localhost only, so a network change (Wi-Fi, USB tethering)
+        # mid-run doesn't cut the bridge off from the simulator.
+        SetEnvironmentVariable('GZ_IP', '127.0.0.1'),
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', models_share),
         DeclareLaunchArgument('world', default_value='flat', description='World name in aze_simulator/worlds, or a path to an .sdf'),
         DeclareLaunchArgument('gui', default_value='true', description='Open the Gazebo window'),

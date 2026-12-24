@@ -2,9 +2,20 @@
 #
 #   goal (RViz "2D Goal Pose", /goal_pose) -> bt_navigator
 #     -> planner_server (NavFn: path on the global costmap)
-#     -> controller_server (Regulated Pure Pursuit: follows the path)  -> /cmd_vel_nav
-#     -> velocity_smoother (gentle accelerations)                       -> /cmd_vel
+#     -> controller_server (Regulated Pure Pursuit: follows the path)
+#     -> velocity_smoother (gentle accelerations) -> /cmd_vel_nav -> twist_mux -> safety -> /cmd_vel
 #   behavior_server: spin / back up / wait when stuck
+#
+# Tuning, where to look:
+#   robot size ................ local_costmap / global_costmap: robot_radius
+#   how close to walls ........ inflation_layer: inflation_radius, cost_scaling_factor
+#   narrow gaps ............... costmap resolution (finer = sees smaller gaps, more CPU)
+#   speed ..................... FollowPath: desired_linear_vel; velocity_smoother: max_velocity, max_accel
+#   path following ............ FollowPath: lookahead_*, rotate_to_heading_*
+#   "collision ahead" stops ... FollowPath: use_collision_detection, max_allowed_time_to_collision_up_to_carrot
+#   gives up too early/late ... progress_checker, general_goal_checker (xy/yaw_goal_tolerance)
+#   recoveries ................ behavior_server
+# Safety zones (hard stop / slow down) are separate: safety.yaml.
 #
 # Obstacle sources: the launch keeps the one that matches the fitted lidar
 # (lidar_3d: the point cloud, lidar_2d: the scan).
