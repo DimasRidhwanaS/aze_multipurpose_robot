@@ -26,7 +26,7 @@ balance_controller:
       enabled: true
       hip_joints: [left_front_hip_joint, left_rear_hip_joint, right_front_hip_joint, right_rear_hip_joint]
       bend_signs: [-1.0, 1.0, -1.0, 1.0]   # hip angle = sign * bend (front back, rear forward)
-      rest_bend: 1.5            # rad, folded: resting on wheels and rest feet (start_powered: false)
+      rest_bend: 1.85           # rad, folded as far as the wheels go up: resting on wheels and rest feet
       start_bend: 0.6           # rad, crouched: at the start (start_powered: true) and after a fall
       stand_bend: 0.0           # rad, standing height to rise to
       rise_delay: 1.0           # s of balancing before rising

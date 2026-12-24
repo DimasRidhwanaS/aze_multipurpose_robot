@@ -39,7 +39,7 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("legs.hip_joints", std::vector<std::string>{
     "left_front_hip_joint", "left_rear_hip_joint", "right_front_hip_joint", "right_rear_hip_joint"});
   node->declare_parameter("legs.bend_signs", std::vector<double>{-1.0, 1.0, -1.0, 1.0});
-  node->declare_parameter("legs.rest_bend", 1.5);
+  node->declare_parameter("legs.rest_bend", 1.85);
   node->declare_parameter("legs.start_bend", 0.6);
   node->declare_parameter("legs.stand_bend", 0.0);
   node->declare_parameter("legs.rise_delay", 1.0);

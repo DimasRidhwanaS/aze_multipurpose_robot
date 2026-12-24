@@ -69,7 +69,7 @@ private:
   bool legs_enabled_ = false;
   std::vector<std::string> hip_joints_;
   std::vector<double> bend_signs_;
-  double rest_bend_ = 1.5, start_bend_ = 0.6, stand_bend_ = 0.0, rise_delay_ = 1.0, rise_rate_ = 0.3;
+  double rest_bend_ = 1.85, start_bend_ = 0.6, stand_bend_ = 0.0, rise_delay_ = 1.0, rise_rate_ = 0.3;
   double bend_ = 0.0, balancing_time_ = 0.0;
   // power
   bool start_powered_ = true;

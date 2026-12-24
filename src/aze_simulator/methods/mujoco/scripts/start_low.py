@@ -24,8 +24,7 @@ from tf2_ros import Buffer, TransformListener
 ROBOT_BODY = 'base_footprint'
 # frames whose lowest point can touch the floor, and how far below the frame that point is (m)
 CONTACTS = {'left_wheel': 0.05, 'right_wheel': 0.05,          # wheel radius
-            'front_left_foot': 0.023, 'front_right_foot': 0.023,  # rest foot ball radius
-            'rear_left_foot': 0.023, 'rear_right_foot': 0.023}
+            'base_link': 0.090}                                # rest feet bottom (foot_bottom in the URDF)
 CLEARANCE = 0.003       # m, start this far above the floor
 SETTLE = 1.5            # s for the legs to reach the crouch before reading them
 SERVICE = '/mujoco_ros2_control_node/reset_world'

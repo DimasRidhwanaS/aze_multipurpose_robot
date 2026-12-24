@@ -34,14 +34,17 @@
     <xacro:property name="boss_r"       value="0.0285"/>
     <xacro:property name="boss_y1"      value="0.091"/>
 
-    <!-- rest feet: four small balls under the chassis, two front and two rear. Legs folded (off),
-         the robot rests level on them and the wheels; standing, they are well clear of the ground.
-         foot_bottom matches the wheel bottom with the legs folded to bend 1.5 rad (wheel centre
-         4.6 cm below base_link). The ball spans from the chassis bottom down to foot_bottom. -->
+    <!-- rest feet: four round pegs moulded into the chassis bottom, two front and two rear
+         (part of base_link, same shell).
+         Legs folded (off), the robot rests level on them and the wheels; standing, they are well
+         clear of the ground. foot_bottom matches the wheel bottom with the legs folded to bend
+         1.85 rad, the highest the wheels go (wheel centre 4.0 cm below base_link). Each peg spans from the chassis bottom
+         down to foot_bottom; its round bottom (a ball of foot_r) touches the ground.
+         Mesh: meshes/rest_foot.stl, from scripts/make_rest_foot.py. -->
     <xacro:property name="foot_x"       value="0.085"/>   <!-- in front of / behind base_link -->
     <xacro:property name="foot_y"       value="0.050"/>   <!-- left / right of the centre line -->
-    <xacro:property name="foot_bottom"  value="0.096"/>   <!-- below base_link -->
-    <xacro:property name="m_foot"       value="0.010"/>
+    <xacro:property name="foot_bottom"  value="0.090"/>   <!-- below base_link -->
+    <xacro:property name="foot_r"       value="0.0135"/>  <!-- peg radius, as in make_rest_foot.py -->
     <xacro:property name="mesh_dir"     value="package://aze_models/base/wheeled_biped/meshes"/>
 
     <!-- ===== Masses ===== -->
@@ -88,6 +91,31 @@
         <material name="aze_shell"/>
       </visual>
       <!-- front / rear cross plates 4 x 160 x 90 -->
+      <visual name="bottom_plate">
+        <origin xyz="0 0 ${-(plate_h / 2 - 0.002)}"/>
+        <geometry><box size="0.200 0.168 0.004"/></geometry>
+        <material name="aze_shell"/>
+      </visual>
+      <visual name="front_left_foot">
+        <origin xyz="${1 * foot_x} ${1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><mesh filename="${mesh_dir}/rest_foot.stl"/></geometry>
+        <material name="aze_shell"/>
+      </visual>
+      <visual name="front_right_foot">
+        <origin xyz="${1 * foot_x} ${-1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><mesh filename="${mesh_dir}/rest_foot.stl"/></geometry>
+        <material name="aze_shell"/>
+      </visual>
+      <visual name="rear_left_foot">
+        <origin xyz="${-1 * foot_x} ${1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><mesh filename="${mesh_dir}/rest_foot.stl"/></geometry>
+        <material name="aze_shell"/>
+      </visual>
+      <visual name="rear_right_foot">
+        <origin xyz="${-1 * foot_x} ${-1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><mesh filename="${mesh_dir}/rest_foot.stl"/></geometry>
+        <material name="aze_shell"/>
+      </visual>
       <visual name="front_plate">
         <origin xyz="0.098 0 0"/>
         <geometry><box size="0.004 0.160 0.090"/></geometry>
@@ -129,6 +157,22 @@
 
       <collision>
         <geometry><box size="${plate_l} ${2*(plate_in + plate_t)} ${plate_h}"/></geometry>
+      </collision>
+      <collision>   <!-- front left rest foot: its round bottom -->
+        <origin xyz="${1 * foot_x} ${1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><sphere radius="${foot_r}"/></geometry>
+      </collision>
+      <collision>   <!-- front right rest foot: its round bottom -->
+        <origin xyz="${1 * foot_x} ${-1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><sphere radius="${foot_r}"/></geometry>
+      </collision>
+      <collision>   <!-- rear left rest foot: its round bottom -->
+        <origin xyz="${-1 * foot_x} ${1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><sphere radius="${foot_r}"/></geometry>
+      </collision>
+      <collision>   <!-- rear right rest foot: its round bottom -->
+        <origin xyz="${-1 * foot_x} ${-1 * foot_y} ${-(foot_bottom - foot_r)}"/>
+        <geometry><sphere radius="${foot_r}"/></geometry>
       </collision>
       <inertial>
         <mass value="${m_chassis}"/>
@@ -172,33 +216,6 @@
     <!-- ===== Legs ===== -->
     <xacro:wheeled_biped_leg prefix="${prefix}" side="left"  sy="1"  hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
     <xacro:wheeled_biped_leg prefix="${prefix}" side="right" sy="-1" hip_x="${hip_x}" stand_h="${stand_h}" fixed_legs="${sim == 'gazebo'}"/>
-
-    <!-- ===== Rest feet: four balls, front and rear ===== -->
-    <xacro:macro name="rest_foot" params="end side sx sy">
-      <xacro:property name="foot_r" value="${(foot_bottom - plate_h / 2) / 2}"/>
-      <joint name="${prefix}${end}_${side}_foot_joint" type="fixed">
-        <parent link="${prefix}base_link"/>
-        <child link="${prefix}${end}_${side}_foot"/>
-        <origin xyz="${sx * foot_x} ${sy * foot_y} ${-(foot_bottom - foot_r)}"/>
-      </joint>
-      <link name="${prefix}${end}_${side}_foot">
-        <visual>
-          <geometry><sphere radius="${foot_r}"/></geometry>
-          <material name="foot"><color rgba="0.15 0.15 0.15 1"/></material>
-        </visual>
-        <collision>
-          <geometry><sphere radius="${foot_r}"/></geometry>
-        </collision>
-        <inertial>
-          <mass value="${m_foot}"/>
-          <inertia ixx="2e-6" ixy="0" ixz="0" iyy="2e-6" iyz="0" izz="2e-6"/>
-        </inertial>
-      </link>
-    </xacro:macro>
-    <xacro:rest_foot end="front" side="left"  sx="1"  sy="1"/>
-    <xacro:rest_foot end="front" side="right" sx="1"  sy="-1"/>
-    <xacro:rest_foot end="rear"  side="left"  sx="-1" sy="1"/>
-    <xacro:rest_foot end="rear"  side="right" sx="-1" sy="-1"/>
 
     <!-- ===== IMU (ESP32 board; at base_link until its real position is measured) ===== -->
     <joint name="${prefix}imu_joint" type="fixed">
