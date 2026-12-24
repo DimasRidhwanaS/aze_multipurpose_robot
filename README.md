@@ -144,8 +144,13 @@ ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco balance
   A new law is one class in `aze_balance_controller/src/laws/` plus a line in `law_factory.cpp`.
 - State on `/balance_controller/state` (WAITING / BALANCING / FALLEN); live values on
   `/balance_controller/debug` (pitch, target pitch, speed, speed cmd, yaw rate, yaw cmd, torques).
-- Fallen over? Put it back upright:
-  `ros2 service call /mujoco_ros2_control_node/reset_world mujoco_ros2_control_msgs/srv/ResetWorld '{}'`
+- It starts low: legs crouched, it balances, then after 1 s rises to standing
+  (`legs:` in the balance_controller config: start_bend, stand_bend, rise_delay, rise_rate).
+- Leg spring and damper: `mujoco_model: hip_kp / hip_kv` at the top of `hardware.yaml`
+  (lower kp = softer legs that give under a hit). Takes effect on the next launch.
+- Fallen over? Stand it up again, crouched: `ros2 run aze_simulator start_low.py`
+- Disturb it: launch with `drop_objects:=4`, then `ros2 run aze_simulator drop_objects.py`
+  (`--side 4` throws pyramids at its front/back, `--speed 4` drops them on top harder).
 
 ### Making a map
 

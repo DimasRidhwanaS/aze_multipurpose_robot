@@ -1,7 +1,9 @@
 // BalanceController: keeps a two-wheeled robot upright and drives it from /cmd_vel.
 //
 // Runs inside ros2_control (1 kHz in MuJoCo). Reads the IMU and the wheel speeds, commands
-// the wheel torques. The legs are left to their own controller (hip_position_controller).
+// the wheel torques. With legs.enabled it also sets the leg bend (all four hips, position):
+// crouched (start_bend) while not balancing, then after rise_delay of balancing it straightens
+// to stand_bend at rise_rate. So the robot starts low and rises while it balances.
 //
 //   WAITING   torque off, until the robot is upright and still (|pitch| < rearm_angle,
 //             |pitch rate| < rearm_rate): at once on start,
@@ -10,7 +12,7 @@
 //   FALLEN    |pitch| > fall_angle: torque off at once, then back to WAITING
 //
 // Topics: <cmd_vel_topic> (TwistStamped in), ~/state (String), ~/debug (Float64MultiArray:
-//   pitch, pitch_target, speed, speed_cmd, yaw_rate, yaw_rate_cmd, left_torque, right_torque)
+//   pitch, pitch_target, speed, speed_cmd, yaw_rate, yaw_rate_cmd, left_torque, right_torque, leg_bend)
 #pragma once
 
 #include <atomic>
@@ -46,6 +48,7 @@ private:
 
   void set_mode(Mode mode, const std::string & why);
   void write_torques(double left, double right);
+  void write_legs(double bend);
 
   // parameters
   std::string left_wheel_, right_wheel_, imu_;
@@ -53,6 +56,12 @@ private:
   double cmd_timeout_ = 0.5, max_speed_ = 0.5, max_yaw_rate_ = 2.0, max_accel_ = 0.5;
   double fall_angle_ = 0.6, rearm_angle_ = 0.1, rearm_time_ = 0.5, rearm_rate_ = 0.5, debug_rate_ = 50.0;
   std::string law_name_;
+  // legs
+  bool legs_enabled_ = false;
+  std::vector<std::string> hip_joints_;
+  std::vector<double> bend_signs_;
+  double start_bend_ = 0.6, stand_bend_ = 0.0, rise_delay_ = 1.0, rise_rate_ = 0.3;
+  double bend_ = 0.0, balancing_time_ = 0.0;
   std::unique_ptr<BalanceLaw> law_;
 
   // /cmd_vel from a normal thread to the control loop

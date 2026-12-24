@@ -34,6 +34,14 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("rearm_rate", 0.5);
   node->declare_parameter("debug_rate", 50.0);
   node->declare_parameter("law", "pid");
+  node->declare_parameter("legs.enabled", false);
+  node->declare_parameter("legs.hip_joints", std::vector<std::string>{
+    "left_front_hip_joint", "left_rear_hip_joint", "right_front_hip_joint", "right_rear_hip_joint"});
+  node->declare_parameter("legs.bend_signs", std::vector<double>{-1.0, 1.0, -1.0, 1.0});
+  node->declare_parameter("legs.start_bend", 0.6);
+  node->declare_parameter("legs.stand_bend", 0.0);
+  node->declare_parameter("legs.rise_delay", 1.0);
+  node->declare_parameter("legs.rise_rate", 0.3);
   // every known law declares its parameters, so any of them can be picked in the config
   for (const auto & name : {"pid"}) {
     make_law(name)->declare(node, std::string(name) + ".");
@@ -43,7 +51,13 @@ CallbackReturn BalanceController::on_init()
 
 InterfaceConfiguration BalanceController::command_interface_configuration() const
 {
-  return {interface_configuration_type::INDIVIDUAL, {left_wheel_ + "/effort", right_wheel_ + "/effort"}};
+  std::vector<std::string> names{left_wheel_ + "/effort", right_wheel_ + "/effort"};
+  if (legs_enabled_) {
+    for (const auto & j : hip_joints_) {
+      names.push_back(j + "/position");
+    }
+  }
+  return {interface_configuration_type::INDIVIDUAL, names};
 }
 
 InterfaceConfiguration BalanceController::state_interface_configuration() const
@@ -72,6 +86,17 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
   rearm_rate_ = node->get_parameter("rearm_rate").as_double();
   debug_rate_ = node->get_parameter("debug_rate").as_double();
   law_name_ = node->get_parameter("law").as_string();
+  legs_enabled_ = node->get_parameter("legs.enabled").as_bool();
+  hip_joints_ = node->get_parameter("legs.hip_joints").as_string_array();
+  bend_signs_ = node->get_parameter("legs.bend_signs").as_double_array();
+  start_bend_ = node->get_parameter("legs.start_bend").as_double();
+  stand_bend_ = node->get_parameter("legs.stand_bend").as_double();
+  rise_delay_ = node->get_parameter("legs.rise_delay").as_double();
+  rise_rate_ = node->get_parameter("legs.rise_rate").as_double();
+  if (legs_enabled_ && hip_joints_.size() != bend_signs_.size()) {
+    RCLCPP_ERROR(node->get_logger(), "legs.hip_joints and legs.bend_signs must have the same length");
+    return CallbackReturn::ERROR;
+  }
 
   law_ = make_law(law_name_);
   if (!law_) {
@@ -102,7 +127,7 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
 
 CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
 {
-  if (command_interfaces_.size() != 2 || state_interfaces_.size() != 9) {
+  if (command_interfaces_.size() != 2 + (legs_enabled_ ? hip_joints_.size() : 0) || state_interfaces_.size() != 9) {
     RCLCPP_ERROR(get_node()->get_logger(), "Wrong number of interfaces");
     return CallbackReturn::ERROR;
   }
@@ -114,6 +139,9 @@ CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
   mode_ = Mode::FALLEN;   // so the WAITING message below is published
   set_mode(Mode::WAITING, "waiting for the robot to be upright");
   write_torques(0.0, 0.0);
+  bend_ = start_bend_;
+  balancing_time_ = 0.0;
+  write_legs(bend_);
   return CallbackReturn::SUCCESS;
 }
 
@@ -131,6 +159,16 @@ void BalanceController::set_mode(Mode mode, const std::string & why)
   mode_ = mode;
   const char * names[] = {"WAITING", "BALANCING", "FALLEN"};
   pending_state_ = std::string(names[static_cast<int>(mode)]) + ": " + why;
+}
+
+void BalanceController::write_legs(double bend)
+{
+  if (!legs_enabled_) {
+    return;
+  }
+  for (size_t i = 0; i < hip_joints_.size(); ++i) {
+    (void)command_interfaces_[2 + i].set_value(bend_signs_[i] * bend);
+  }
 }
 
 void BalanceController::write_torques(double left, double right)
@@ -196,9 +234,17 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   }
   if (mode_ == Mode::BALANCING) {
     write_torques(out.left_torque, out.right_torque);
+    // legs: stay low for rise_delay, then straighten towards stand_bend
+    balancing_time_ += dt;
+    if (balancing_time_ > rise_delay_) {
+      bend_ += std::clamp(stand_bend_ - bend_, -rise_rate_ * dt, rise_rate_ * dt);
+    }
   } else {
     write_torques(0.0, 0.0);
+    balancing_time_ = 0.0;
+    bend_ = start_bend_;   // crouch: how it starts, and safer after a fall
   }
+  write_legs(bend_);
 
   if (!pending_state_.empty() && state_pub_->trylock()) {
     state_pub_->msg_.data = pending_state_;
@@ -209,7 +255,7 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
   if (debug_rate_ > 0.0 && debug_elapsed_ >= 1.0 / debug_rate_ && debug_pub_->trylock()) {
     debug_elapsed_ = 0.0;
     debug_pub_->msg_.data = {pitch, out.pitch_target, speed, speed_ref_, yaw_rate, yaw_cmd,
-                             out.left_torque, out.right_torque};
+                             out.left_torque, out.right_torque, bend_};
     debug_pub_->unlockAndPublish();
   }
   return controller_interface::return_type::OK;

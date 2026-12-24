@@ -103,7 +103,8 @@ def resolve_mesh(uri):
 
 
 # ------------------------------------------------------------------ converter
-def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, drop_objects=0):
+def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, drop_objects=0,
+                 hip_kp=HIP_KP, hip_kv=HIP_KV):
     robot = ET.fromstring(urdf_xml)
     name = model_name or robot.get('name', 'robot')
 
@@ -277,7 +278,7 @@ def urdf_to_mjcf(urdf_xml, model_name=None, hold_legs=False, test_stand=False, d
         effort = float(lim.get('effort', 0)) if lim is not None and lim.get('effort') else 0
         rng = f'{-effort:g} {effort:g}' if effort else '-100 100'
         if cmds == ['position']:
-            ET.SubElement(act, 'position', name=jn, joint=jn, kp=str(HIP_KP), kv=str(HIP_KV), forcerange=rng)
+            ET.SubElement(act, 'position', name=jn, joint=jn, kp=str(hip_kp), kv=str(hip_kv), forcerange=rng)
         elif cmds == ['velocity']:
             ET.SubElement(act, 'velocity', name=jn, joint=jn, kv='1.0', forcerange=rng)
         elif cmds == ['effort']:
@@ -362,6 +363,10 @@ def main():
     ap.add_argument('--view', action='store_true', help='open the MuJoCo viewer afterwards')
     ap.add_argument('--test-stand', action='store_true',
                     help='body fixed in the air, wheels free (bench test of the legs)')
+    ap.add_argument('--hip-kp', type=float, default=HIP_KP,
+                    help='hip motor stiffness, N m/rad (the leg spring)')
+    ap.add_argument('--hip-kv', type=float, default=HIP_KV,
+                    help='hip motor damping, N m s/rad (the leg damper)')
     ap.add_argument('--drop-objects', type=int, default=0,
                     help='add N droppable pyramids (for drop_objects.py)')
     ap.add_argument('--hold-legs', action='store_true',
@@ -370,7 +375,7 @@ def main():
 
     urdf = open(args.urdf).read() if args.urdf else read_robot_description()
     xml, loops = urdf_to_mjcf(urdf, args.name, hold_legs=args.hold_legs, test_stand=args.test_stand,
-                             drop_objects=args.drop_objects)
+                             drop_objects=args.drop_objects, hip_kp=args.hip_kp, hip_kv=args.hip_kv)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w') as f:
         f.write(xml)

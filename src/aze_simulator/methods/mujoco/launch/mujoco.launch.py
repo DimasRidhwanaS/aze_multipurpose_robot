@@ -19,9 +19,11 @@ the hardware plugin finds it. The model is written to ~/.ros/aze_simulator/mujoc
 """
 import os
 
+import yaml
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, OpaqueFunction, RegisterEventHandler, Shutdown
+from launch.actions import DeclareLaunchArgument, LogInfo, OpaqueFunction, RegisterEventHandler, Shutdown
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -40,8 +42,15 @@ def launch_setup(context):
     config = LaunchConfiguration('controllers').perform(context) or os.path.join(
         get_package_share_directory('aze_simulator'), 'methods', 'mujoco', 'config', 'ros2_controllers.yaml')
 
+    # model settings from the robot's controllers file (section mujoco_model), and whether the
+    # balance controller drives the legs
+    settings = yaml.safe_load(open(config)) or {}
+    model_cfg = (settings.get('mujoco_model') or {}).get('ros__parameters', {})
+    legs_cfg = ((settings.get('balance_controller') or {}).get('ros__parameters', {}).get('legs') or {})
     build_model = Node(package='aze_simulator', executable='mujoco_model.py',
                        arguments=['--out', model_path(name), '--name', name]
+                       + sum((['--' + k.replace('_', '-'), str(model_cfg[k])] for k in ('hip_kp', 'hip_kv')
+                              if k in model_cfg), [])
                        + (['--test-stand'] if LaunchConfiguration('test_stand').perform(context) == 'true' else [])
                        + ['--drop-objects', LaunchConfiguration('drop_objects').perform(context)],
                        output='screen')
@@ -63,15 +72,17 @@ def launch_setup(context):
         return [build_model,
                 RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner]))]
 
-    spawner = spawn(CONTROLLERS + ['balance_controller'])
-    spare = spawn(['wheel_effort_controller'], ['--inactive'])
-    # the robot has fallen over while everything started: put it back upright
-    reset = ExecuteProcess(cmd=['ros2', 'service', 'call', '/mujoco_ros2_control_node/reset_world',
-                                'mujoco_ros2_control_msgs/srv/ResetWorld', '{}'], output='log')
+    # with legs.enabled the balance controller drives the hips too: hip_position_controller waits
+    legs = bool(legs_cfg.get('enabled', False))
+    active = [c for c in CONTROLLERS if not (legs and c == 'hip_position_controller')]
+    spawner = spawn(active + ['balance_controller'])
+    spare = spawn(['wheel_effort_controller'] + (['hip_position_controller'] if legs else []), ['--inactive'])
+    # the robot has fallen over while everything started: put it back upright, legs crouched
+    start = Node(package='aze_simulator', executable='start_low.py', output='screen')
     return [build_model,
             RegisterEventHandler(OnProcessExit(target_action=build_model, on_exit=[ros2_control, spawner])),
             RegisterEventHandler(OnProcessExit(target_action=spawner, on_exit=[
-                spare, LogInfo(msg='Balance controller up: resetting the world so the robot starts upright'), reset]))]
+                spare, LogInfo(msg='Balance controller up: standing the robot up, legs crouched'), start]))]
 
 
 def generate_launch_description():

@@ -21,6 +21,15 @@ balance_controller:
     rearm_time: 0.5             # s ...and after a fall, held there this long
     debug_rate: 50.0            # Hz on ~/debug, 0 = off
 
+    legs:                       # leg bend, with all four hips (instead of hip_position_controller)
+      enabled: true
+      hip_joints: [left_front_hip_joint, left_rear_hip_joint, right_front_hip_joint, right_rear_hip_joint]
+      bend_signs: [-1.0, 1.0, -1.0, 1.0]   # hip angle = sign * bend (front back, rear forward)
+      start_bend: 0.6           # rad, crouched: at the start and while fallen
+      stand_bend: 0.0           # rad, standing height to rise to
+      rise_delay: 1.0           # s of balancing before rising
+      rise_rate: 0.3            # rad/s, how fast the legs straighten
+
     law: pid                    # pid (lqr later)
     pid:
       speed:                    # speed error (m/s) -> target lean (rad)
