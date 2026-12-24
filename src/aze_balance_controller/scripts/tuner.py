@@ -207,8 +207,28 @@ class App:
             self.status('Waiting for /balance_controller (is MuJoCo running with balance:=true?) ...', error=True)
             self.root.after(2000, self.connect)
             return
-        body = ttk.Frame(self.root)
-        body.pack(fill='both', expand=True, padx=6, pady=6)
+        # buttons first, at the bottom, so they always stay visible; sliders scroll above them
+        buttons = ttk.Frame(self.root)
+        buttons.pack(side='bottom', fill='x', padx=8, pady=(0, 2))
+        area = ttk.Frame(self.root)
+        area.pack(side='top', fill='both', expand=True, padx=6, pady=6)
+        canvas = tk.Canvas(area, highlightthickness=0)
+        bar = ttk.Scrollbar(area, orient='vertical', command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side='right', fill='y')
+        canvas.pack(side='left', fill='both', expand=True)
+        body = ttk.Frame(canvas)
+        inner = canvas.create_window((0, 0), window=body, anchor='nw')
+        body.bind('<Configure>', lambda _: canvas.configure(scrollregion=canvas.bbox('all'), width=body.winfo_reqwidth()))
+        canvas.bind('<Configure>', lambda e: canvas.itemconfigure(inner, width=max(e.width, body.winfo_reqwidth())))
+
+        def wheel(event):
+            if body.winfo_reqheight() <= canvas.winfo_height():
+                return
+            step = -1 if (event.num == 4 or getattr(event, 'delta', 0) > 0) else 1
+            canvas.yview_scroll(step * 3, 'units')
+        for seq in ('<Button-4>', '<Button-5>', '<MouseWheel>'):
+            self.root.bind_all(seq, wheel)
         used = set()
         for title, keys in GROUPS:
             mine = [p for p in params if p[0] not in used and
@@ -221,8 +241,6 @@ class App:
             for i, p in enumerate(sorted(mine)):
                 self.rows.append(Row(self, box, i, *p))
                 used.add(p[0])
-        buttons = ttk.Frame(self.root)
-        buttons.pack(fill='x', padx=8)
         ttk.Button(buttons, text='Power on', command=lambda: self.power(True)).pack(side='left')
         ttk.Button(buttons, text='Power off', command=lambda: self.power(False)).pack(side='left', padx=6)
         ttk.Button(buttons, text='Restart', command=self.restart).pack(side='left')
@@ -232,7 +250,11 @@ class App:
         ttk.Button(buttons, text='Copy YAML', command=self.copy_yaml).pack(side='left', padx=6)
         ttk.Label(buttons, text='Not saved on relaunch: copy the good values into hardware.yaml',
                   foreground='#666').pack(side='left', padx=8)
-        self.status('Connected. Drag a slider or type a value and press Enter.')
+        # window: as tall as the content, but never taller than the screen
+        self.root.update_idletasks()
+        h = min(body.winfo_reqheight() + 150, self.root.winfo_screenheight() - 120)
+        self.root.geometry(f'{body.winfo_reqwidth() + 40}x{h}')
+        self.status('Connected. Drag a slider or type a value and press Enter. Mouse wheel scrolls.')
 
     def reset(self):
         for r in self.rows:
