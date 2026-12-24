@@ -39,6 +39,17 @@ balance_controller:
       touch_error: 0.15         # rad the legs get pushed in = touch-down
       flight_timeout: 1.0       # s, counts as landed after this
       land_time: 0.5            # s at land_bend before rising to standing
+    flip:                       # ~/flip (tuner Flip button, F in the Drive window): backflip from standing
+      crouch_bend: 1.2          # rad, crouch before the flip
+      lean: 0.1                 # rad the body tips back before the push
+      lean_timeout: 1.0         # s, push anyway after this
+      push_target: -0.6         # rad, where the hips are told to go
+      push_wheel: 0.4           # N m forward on the wheels in the push: sets the spin (0.3 short, 0.45 over)
+      tuck_bend: 1.85           # rad, legs tucked while turning
+      air_wheel: 0.0            # N m on the wheels in the air (+ = more backspin)
+      extend_angle: 4.7         # rad turned (270 deg) when the legs reach out to land
+      land_bend: 0.3            # rad, legs ready for landing
+      flight_timeout: 1.2       # s, counts as landed after this
 
     legs:                       # leg bend, with all four hips (instead of hip_position_controller)
       enabled: true

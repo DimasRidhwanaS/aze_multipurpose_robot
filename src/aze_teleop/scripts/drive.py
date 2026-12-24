@@ -7,6 +7,7 @@
   S / Down    backward         D / Right   turn right
   Space       stop now         (keys combine: W + A = forward while turning left)
   J           jump             (balance controller, MuJoCo: only while standing)
+  F           backflip         (same)
 Let go and it stops (at the robot's own acceleration limit). The window must have the focus:
 its border turns grey when it doesn't, click it to drive again.
 
@@ -36,6 +37,7 @@ class Drive:
         self.node = rclpy.create_node('drive_window')
         self.pub = self.node.create_publisher(TwistStamped, topic, 10)
         self.jump_cli = self.node.create_client(Trigger, '/balance_controller/jump')
+        self.flip_cli = self.node.create_client(Trigger, '/balance_controller/flip')
         self.held, self.release_jobs = set(), {}
         self.stop_ticks = 0
 
@@ -43,7 +45,7 @@ class Drive:
         self.root.title('Drive')
         self.frame = tk.Frame(self.root, highlightthickness=4, highlightbackground='#888', padx=10, pady=8)
         self.frame.pack(fill='both', expand=True)
-        ttk.Label(self.frame, text='Hold W A S D or the arrow keys.  Space = stop.  J = jump.',
+        ttk.Label(self.frame, text='Hold W A S D or the arrow keys.  Space = stop.  J = jump.  F = flip.',
                   font=('TkDefaultFont', 11, 'bold')).grid(row=0, column=0, columnspan=3, sticky='w')
         self.speed = tk.DoubleVar(value=speed)
         self.turn = tk.DoubleVar(value=turn)
@@ -74,10 +76,11 @@ class Drive:
 
     def press(self, event):
         k = self.key(event)
-        if k == 'j':
-            if self.jump_cli.service_is_ready():
-                self.jump_cli.call_async(Trigger.Request())
-                self.cmd.configure(text='jump!')
+        if k in ('j', 'f'):
+            cli = self.jump_cli if k == 'j' else self.flip_cli
+            if cli.service_is_ready():
+                cli.call_async(Trigger.Request())
+                self.cmd.configure(text='jump!' if k == 'j' else 'flip!')
             else:
                 self.cmd.configure(text='no jump here (needs the balance controller, MuJoCo)')
             return

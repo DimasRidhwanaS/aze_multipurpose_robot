@@ -48,6 +48,16 @@ CallbackReturn BalanceController::on_init()
   declare_slider(node, "jump.touch_error", 0.15, 0.02, 0.8, "rad the legs get pushed in = touch-down");
   declare_slider(node, "jump.flight_timeout", 1.0, 0.1, 3.0, "s, counts as landed after this");
   declare_slider(node, "jump.land_time", 0.5, 0.0, 3.0, "s at land_bend before rising to standing");
+  declare_slider(node, "flip.crouch_bend", 1.2, 0.2, 1.85, "rad, crouch before the flip");
+  declare_slider(node, "flip.lean", 0.1, 0.0, 0.8, "rad the body tips back before the push");
+  declare_slider(node, "flip.lean_timeout", 1.0, 0.1, 3.0, "s, push anyway after this");
+  declare_slider(node, "flip.push_target", -0.6, -0.8, 0.5, "rad, where the hips are told to go");
+  declare_slider(node, "flip.push_wheel", 0.4, -0.8, 0.8, "N m forward on the wheels during the push: more backspin");
+  declare_slider(node, "flip.tuck_bend", 1.85, 0.0, 1.85, "rad, legs tucked while turning");
+  declare_slider(node, "flip.air_wheel", 0.0, -0.8, 0.8, "N m on the wheels in the air (+ = more backspin)");
+  declare_slider(node, "flip.extend_angle", 4.7, 1.0, 6.3, "rad turned when the legs reach out to land");
+  declare_slider(node, "flip.land_bend", 0.3, 0.0, 1.5, "rad, legs ready for landing");
+  declare_slider(node, "flip.flight_timeout", 1.2, 0.1, 3.0, "s, counts as landed after this");
   declare_slider(node, "lift.speed", 1.2, 0.3, 5.0, "m/s of one wheel that counts as off the ground");
   declare_slider(node, "lift.time", 0.1, 0.0, 1.0, "s above lift.speed before it counts");
   declare_slider(node, "lift.brake", 0.02, 0.0, 0.2, "N m per rad/s, wheel brake while lifted");
@@ -104,7 +114,9 @@ const std::vector<std::string> LIVE_PARAMS{
   "lift.speed", "lift.time", "lift.brake", "lift.rearm_time",
   "jump.crouch_bend", "jump.crouch_rate", "jump.push_target", "jump.push_end", "jump.push_timeout",
   "jump.tuck_bend", "jump.tuck_time", "jump.land_bend", "jump.touch_error", "jump.flight_timeout",
-  "jump.land_time"};
+  "jump.land_time",
+  "flip.crouch_bend", "flip.lean", "flip.lean_timeout", "flip.push_target", "flip.push_wheel",
+  "flip.tuck_bend", "flip.air_wheel", "flip.extend_angle", "flip.land_bend", "flip.flight_timeout"};
 }
 
 void BalanceController::load_live_params()
@@ -139,6 +151,16 @@ void BalanceController::load_live_params()
   jump_touch_error_ = node->get_parameter("jump.touch_error").as_double();
   jump_flight_timeout_ = node->get_parameter("jump.flight_timeout").as_double();
   jump_land_time_ = node->get_parameter("jump.land_time").as_double();
+  flip_crouch_bend_ = node->get_parameter("flip.crouch_bend").as_double();
+  flip_lean_ = node->get_parameter("flip.lean").as_double();
+  flip_lean_timeout_ = node->get_parameter("flip.lean_timeout").as_double();
+  flip_push_target_ = node->get_parameter("flip.push_target").as_double();
+  flip_push_wheel_ = node->get_parameter("flip.push_wheel").as_double();
+  flip_tuck_bend_ = node->get_parameter("flip.tuck_bend").as_double();
+  flip_air_wheel_ = node->get_parameter("flip.air_wheel").as_double();
+  flip_extend_angle_ = node->get_parameter("flip.extend_angle").as_double();
+  flip_land_bend_ = node->get_parameter("flip.land_bend").as_double();
+  flip_flight_timeout_ = node->get_parameter("flip.flight_timeout").as_double();
 }
 
 std::string BalanceController::check_param(const rclcpp::Parameter & p) const
@@ -163,7 +185,7 @@ std::string BalanceController::check_param(const rclcpp::Parameter & p) const
     return "must be a decimal number (e.g. 1.0, not 1)";
   }
   const double v = p.as_double();
-  if (name.rfind("jump.", 0) == 0) {
+  if (name.rfind("jump.", 0) == 0 || name.rfind("flip.", 0) == 0) {
     return "";   // the slider range is the check
   }
   if (name.rfind("legs.", 0) == 0 && name.find("bend") != std::string::npos) {
@@ -253,6 +275,13 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
       jump_request_ = true;
       res->success = true;
       res->message = "jump requested (watch ~/state: it only jumps while balancing at standing height)";
+    });
+  flip_srv_ = node->create_service<std_srvs::srv::Trigger>(
+    "~/flip", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+                     std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+      flip_request_ = true;
+      res->success = true;
+      res->message = "backflip requested (watch ~/state: only while balancing at standing height)";
     });
   park_srv_ = node->create_service<std_srvs::srv::Trigger>(
     "~/park", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
@@ -454,7 +483,8 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
       break;
     }
     case Mode::BALANCING:
-      if (std::abs(pitch) > fall_angle_) {
+      if (std::abs(pitch) > fall_angle_ &&
+          !(flip_ && (jump_ == Jump::LEAN || jump_ == Jump::PUSH || jump_ == Jump::FLIGHT))) {
         upright_time_ = 0.0;
         has_fallen_ = true;
         set_mode(Mode::FALLEN, "tilted past fall_angle, wheels off");
@@ -472,7 +502,10 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
           break;
         }
       }
-      if (jump_ == Jump::FLIGHT || jump_ == Jump::LAND) {
+      if (flip_ && jump_ == Jump::LEAN) {
+        // aim for a backwards lean: the law sees the robot as further forward than it is
+        out = law_->update({pitch + flip_lean_, pitch_rate, 0.0, yaw_rate, 0.0, 0.0, dt});
+      } else if (jump_ == Jump::FLIGHT || jump_ == Jump::LAND) {
         // in the air / just landed: tilt only (no speed loop to wind up while the wheels are free)
         out = law_->update({pitch, pitch_rate, 0.0, yaw_rate, 0.0, 0.0, dt});
       } else {
@@ -484,14 +517,18 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
     write_torques(out.left_torque, out.right_torque);
     balancing_time_ += dt;
     jump_clock_ += dt;
-    if (jump_request_.exchange(false)) {
+    const bool want_jump = jump_request_.exchange(false), want_flip = flip_request_.exchange(false);
+    if (want_jump || want_flip) {
+      const char * what = want_flip ? "flip" : "jump";
       if (!legs_enabled_ || jump_ != Jump::NONE || balancing_time_ < rise_delay_ ||
           std::abs(measured_bend() - stand_bend_) > 0.1) {
-        report("BALANCING: jump refused: only while balancing at standing height");
+        report(std::string("BALANCING: ") + what + " refused: only while balancing at standing height");
       } else {
+        flip_ = want_flip;
         jump_ = Jump::CROUCH;
         jump_time_ = 0.0;
-        report("BALANCING: jump: crouch");
+        turned_ = 0.0;
+        report(std::string("BALANCING: ") + what + ": crouch");
       }
     }
     if (jump_ == Jump::NONE) {
@@ -503,17 +540,30 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
       jump_time_ += dt;
       const double q = measured_bend();
       switch (jump_) {
-        case Jump::CROUCH:
-          bend_ += std::clamp(jump_crouch_bend_ - bend_, -jump_crouch_rate_ * dt, jump_crouch_rate_ * dt);
-          if ((std::abs(bend_ - jump_crouch_bend_) < 1e-6 && std::abs(q - jump_crouch_bend_) < 0.08) ||
-              jump_time_ > 2.0) {
+        case Jump::CROUCH: {
+          const double target = flip_ ? flip_crouch_bend_ : jump_crouch_bend_;
+          bend_ += std::clamp(target - bend_, -jump_crouch_rate_ * dt, jump_crouch_rate_ * dt);
+          if ((std::abs(bend_ - target) < 1e-6 && std::abs(q - target) < 0.08) || jump_time_ > 2.0) {
+            jump_ = flip_ ? Jump::LEAN : Jump::PUSH;
+            jump_time_ = 0.0;
+            report(flip_ ? "BALANCING: flip: lean back" : "BALANCING: jump: push");
+          }
+          break;
+        }
+        case Jump::LEAN:
+          turned_ += pitch_rate * dt;
+          if (pitch < -flip_lean_ + 0.03 || jump_time_ > flip_lean_timeout_) {
             jump_ = Jump::PUSH;
             jump_time_ = 0.0;
-            report("BALANCING: jump: push");
+            report("BALANCING: flip: push");
           }
           break;
         case Jump::PUSH:
-          bend_ = jump_push_target_;
+          if (flip_) {
+            turned_ += pitch_rate * dt;
+            write_torques(flip_push_wheel_, flip_push_wheel_);
+          }
+          bend_ = flip_ ? flip_push_target_ : jump_push_target_;
           if (q <= jump_push_end_ || jump_time_ > jump_push_timeout_) {
             jump_ = Jump::FLIGHT;
             jump_time_ = 0.0;
@@ -521,7 +571,7 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
             free_fall_ = 0.0;
             land_armed_ = false;
             law_->reset();
-            report("BALANCING: jump: take-off");
+            report(flip_ ? "BALANCING: flip: take-off" : "BALANCING: jump: take-off");
           }
           break;
         case Jump::FLIGHT: {
@@ -529,17 +579,32 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
           if (std::sqrt(s[AX] * s[AX] + s[AY] * s[AY] + s[AZ] * s[AZ]) < 3.0) {
             free_fall_ += dt;
           }
-          bend_ = jump_time_ < jump_tuck_time_ ? jump_tuck_bend_ : jump_land_bend_;
-          if (jump_time_ >= jump_tuck_time_ && std::abs(q - jump_land_bend_) < 0.08) {
+          double land_bend = jump_land_bend_;
+          bool reach_out = jump_time_ >= jump_tuck_time_;
+          if (flip_) {
+            turned_ += pitch_rate * dt;
+            write_torques(flip_air_wheel_, flip_air_wheel_);
+            land_bend = flip_land_bend_;
+            reach_out = std::abs(turned_) >= flip_extend_angle_;
+            bend_ = reach_out ? flip_land_bend_ : flip_tuck_bend_;
+          } else {
+            bend_ = reach_out ? jump_land_bend_ : jump_tuck_bend_;
+          }
+          if (reach_out && std::abs(q - land_bend) < 0.08) {
             land_armed_ = true;   // legs out and ready: from now on a push-in is the ground
           }
-          const bool touch = land_armed_ && q - jump_land_bend_ > jump_touch_error_;
-          if (touch || jump_time_ > jump_flight_timeout_) {
+          const bool touch = land_armed_ && q - land_bend > jump_touch_error_;
+          if (touch || jump_time_ > (flip_ ? flip_flight_timeout_ : jump_flight_timeout_)) {
             // height from the time in free fall: up and down take equal time, h = g t^2 / 8
             const double t = free_fall_;
-            char text[160];
-            std::snprintf(text, sizeof(text), "BALANCING: jump: landed%s, %.0f ms in the air, about %.1f cm up",
-                          touch ? "" : " (flight_timeout)", t * 1000.0, 9.81 * t * t / 8.0 * 100.0);
+            char text[200];
+            if (flip_) {
+              std::snprintf(text, sizeof(text), "BALANCING: flip: landed%s, %.0f ms in the air, turned %.0f deg",
+                            touch ? "" : " (flight_timeout)", t * 1000.0, -turned_ * 180.0 / M_PI);
+            } else {
+              std::snprintf(text, sizeof(text), "BALANCING: jump: landed%s, %.0f ms in the air, about %.1f cm up",
+                            touch ? "" : " (flight_timeout)", t * 1000.0, 9.81 * t * t / 8.0 * 100.0);
+            }
             report(text);
             jump_ = Jump::LAND;
             jump_time_ = 0.0;
@@ -547,12 +612,12 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
           break;
         }
         case Jump::LAND:
-          bend_ = jump_land_bend_;
+          bend_ = flip_ ? flip_land_bend_ : jump_land_bend_;
           if (jump_time_ > jump_land_time_) {
             law_->reset();
             speed_ref_ = 0.0;
             jump_ = Jump::NONE;
-            report("BALANCING: jump done, rising");
+            report(flip_ ? "BALANCING: flip done, rising" : "BALANCING: jump done, rising");
           }
           break;
         case Jump::NONE:

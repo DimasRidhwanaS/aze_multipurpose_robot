@@ -198,6 +198,12 @@ ros2 run aze_balance_controller balance_test.py --log ~/tuning.csv --note "first
   line reports how high (from the time the accelerometer reads free fall). Settings: `jump:` in
   `hardware.yaml` / the Jump sliders. In the sim it reaches about 25 cm; the sim's hip motors
   have no speed limit, so expect less on the real robot.
+- Backflip (from standing, MuJoCo): tuner "Flip" button, F in the Drive window, or
+  `ros2 service call /balance_controller/flip std_srvs/srv/Trigger`. It crouches, tips back a
+  little, pushes with the hips while the wheels drive forward (that sets the spin), tucks, counts
+  the turn with the gyro, reaches the legs out at 270 deg and lands. Settings: `flip:`; the spin
+  is mostly `flip.push_wheel` (0.4 lands; 0.3 is short, 0.45 over-rotates). Sim only: on the real
+  robot the hip motors are slower, so expect it not to work as is.
 - Slider values are lost on relaunch: copy the good ones into `hardware.yaml`.
 
 ### Making a map

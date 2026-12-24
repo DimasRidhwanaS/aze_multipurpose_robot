@@ -29,6 +29,13 @@
 //           pushed jump.touch_error further in than commanded
 //   LAND    hold jump.land_bend for jump.land_time (soft: the hip spring), then rise to standing
 // Each step is reported on ~/state ("BALANCING: jump: ...") with the flight time and height.
+// Backflip: service ~/flip (std_srvs/Trigger), same rules as the jump. The same sequence with:
+//   LEAN    after the crouch, the wheels tip the body back by flip.lean (balance aims there)
+//   PUSH    the push passes in front of the centre of weight, plus flip.push_wheel N m forward
+//           on the wheels: it leaves the ground spinning backwards
+//   FLIGHT  legs tucked (flip.tuck_bend); the turn is counted from the gyro (the tilt reading
+//           breaks upside down). At flip.extend_angle turned, the legs reach out to land
+//   The fall check is off from LEAN to touch-down. Reported: degrees turned in the air.
 // Power: service ~/power (std_srvs/SetBool). ~/park (std_srvs/Trigger): wheels off, legs fold to
 // rest_bend, PARK (for a restart: then start_low.py puts it back on the floor).
 // Power: start_powered: false starts OFF, like a robot
@@ -70,7 +77,7 @@ public:
 
 private:
   enum class Mode { WAITING, BALANCING, FALLEN, OFF, PARK, LIFTED };
-  enum class Jump { NONE, CROUCH, PUSH, FLIGHT, LAND };
+  enum class Jump { NONE, CROUCH, LEAN, PUSH, FLIGHT, LAND };
   struct Command { double speed = 0.0, yaw_rate = 0.0; unsigned long seq = 0; };
 
   void set_mode(Mode mode, const std::string & why);
@@ -97,6 +104,13 @@ private:
   // jump
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr jump_srv_;
   std::atomic<bool> jump_request_{false};
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr flip_srv_;
+  std::atomic<bool> flip_request_{false};
+  bool flip_ = false;
+  double turned_ = 0.0;   // rad, gyro-integrated since the lean started (- = backwards)
+  double flip_crouch_bend_ = 1.2, flip_lean_ = 0.1, flip_lean_timeout_ = 1.0, flip_push_target_ = -0.6,
+    flip_push_wheel_ = 0.4, flip_tuck_bend_ = 1.85, flip_air_wheel_ = 0.0, flip_extend_angle_ = 4.7,
+    flip_land_bend_ = 0.3, flip_flight_timeout_ = 1.2;
   Jump jump_ = Jump::NONE;
   double jump_time_ = 0.0, flight_start_ = 0.0, jump_clock_ = 0.0, free_fall_ = 0.0;
   bool land_armed_ = false;
