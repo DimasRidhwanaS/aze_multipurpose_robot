@@ -86,6 +86,9 @@ ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco   # in 
 ```
 
 In Gazebo, localization (EKF + AMCL) and Nav2 start too: send a goal with RViz "2D Goal Pose".
+In Gazebo the legs are locked low by default (folded, body near the floor, `low_h` in
+`common.yaml`); `gazebo_pose:=stand` locks them at standing height instead. RViz opens with the
+Interact tool selected.
 
 Each robot's settings are in `src/aze_interface/config/<robot>/` (`common.yaml`, `hardware.yaml`,
 `localization.yaml`, `navigation.yaml`, `features.yaml`).

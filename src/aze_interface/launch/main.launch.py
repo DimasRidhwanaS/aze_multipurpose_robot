@@ -53,6 +53,7 @@ ARGS = [
     ('stand_h', '', 'Standing hip height above the wheel axle, m (default: config/<robot>/common.yaml)'),
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
+    ('gazebo_pose', 'low', 'Gazebo: legs locked low (folded, body near the floor) | stand (standing height)'),
     ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
     ('drop_objects', '0', 'MuJoCo: add N pyramids to drop on the robot (ros2 run aze_simulator drop_objects.py)'),
     ('drop_shape', 'pyramid', 'MuJoCo: shape of the droppable objects: pyramid | box'),
@@ -108,6 +109,12 @@ def robot_description(context, robot, common):
     if arg(context, 'use_sim') == 'true':
         simulator = arg(context, 'simulator')
         mappings['sim'] = simulator
+        if simulator == 'gazebo':
+            pose = arg(context, 'gazebo_pose')
+            if pose not in ('low', 'stand'):
+                raise RuntimeError(f"gazebo_pose must be low or stand, not '{pose}'")
+            if pose == 'low':
+                mappings['stand_h'] = str(desc.get('low_h', desc['stand_h']))
         if simulator == 'mujoco':
             # where aze_simulator's MuJoCo launch writes the model; the hardware plugin loads it
             mappings['mujoco_model'] = os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{robot}.xml')

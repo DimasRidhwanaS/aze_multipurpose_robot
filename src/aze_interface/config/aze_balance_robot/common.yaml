@@ -6,6 +6,9 @@ description:
   lidar: 3d                        # 3d (Livox Mid-360) | 2d (RPLidar A1) | none
   camera: true                     # RealSense D435i on the front bracket
   stand_h: 0.210                   # m, hip height above the wheel axle when standing (all joints 0)
+  low_h: 0.043                     # m, hip height with the legs folded low: Gazebo gazebo_pose:=low.
+                                   #   Lowest possible is 0.040 (legs folded 1.85 rad), where the rest
+                                   #   pegs touch the floor; 0.043 keeps them 3 mm clear for driving
 
 frames:                            # REP 105
   base: base_footprint
