@@ -1,0 +1,153 @@
+# aze_robot_wheel_biped: ros2_control controllers, the same set in MuJoCo and on the real robot.
+# Interfaces: aze_robot_model/base/robot_wheel_biped/urdf/robot_wheel_biped.ros2_control.xacro
+# MuJoCo model settings (aze_core_simulator mujoco_model.py). The hip motors are position motors with
+# a PD: hip_kp is the leg's spring, hip_kv its damper (on the real robot: the motor driver's gains).
+mujoco_model:
+  ros__parameters:
+    hip_kp: 12.0                 # N m/rad   lower = softer legs, they give more under a hit
+    hip_kv: 0.4                  # N m s/rad higher = less bouncy
+    hip_damping: 0.36            # N m s/rad the hip motor's speed limit: GIM6010-8 at 24 V
+                                 #   (manual rev1.2 curve: 11 N m stall, ~290 rpm = 30.4 rad/s free)
+
+controller_manager:
+  ros__parameters:
+    update_rate: 1000            # Hz, same as the physics step
+
+joint_state_broadcaster:         # all joint angles -> /joint_states (RViz, TF)
+  ros__parameters:
+    type: joint_state_broadcaster/JointStateBroadcaster
+
+imu_sensor_broadcaster:          # -> /imu_sensor_broadcaster/imu
+  ros__parameters:
+    type: imu_sensor_broadcaster/IMUSensorBroadcaster
+    sensor_name: imu_sensor
+    frame_id: imu_link
+
+hip_position_controller:         # /hip_position_controller/commands  [lf, lr, rf, rr] rad, 0 = standing
+  ros__parameters:
+    type: position_controllers/JointGroupPositionController
+    joints:
+      - left_front_hip_joint
+      - left_rear_hip_joint
+      - right_front_hip_joint
+      - right_rear_hip_joint
+
+wheel_effort_controller:         # /wheel_effort_controller/commands  [left, right] N m (inactive while balancing)
+  ros__parameters:
+    type: effort_controllers/JointGroupEffortController
+    joints:
+      - left_wheel_joint
+      - right_wheel_joint
+
+# Balance (MuJoCo, main.launch.py balance:=true). Drives the wheels from /cmd_vel.
+# Defaults and notes: aze_robot_wheel_biped/config/balance_controller.yaml
+# ---------------------------------------------------------------------------------------------
+# Balance tuning guide (MuJoCo)
+#   Tools (no relaunch needed):
+#     ros2 launch aze_robot_wheel_biped tune.launch.py      slider window for every gain + live plots
+#     ros2 param set /balance_controller pid.tilt.kp 7.0     same, from the terminal
+#     ros2 run aze_robot_wheel_biped balance_test.py        standard moves + score card
+#       --log ~/tuning.csv --note "kp 7"                     keep a line per gain set to compare
+#   Slider and param-set values are lost on relaunch: copy the good ones into this file.
+#
+#   How it works: speed loop -> target lean -> tilt loop -> wheel torque; yaw loop on the side.
+#     the speed loop leans the robot to speed up or slow down, the tilt loop drives the wheels
+#     under the body to hold that lean.
+#
+#   Order: tilt first (inner loop), then speed, then yaw. Speed gains = 0 while tuning tilt.
+#   1. tilt.kp   too low: sags and falls slowly, too high: fast buzzing/shaking.
+#                Raise until it holds up firmly, then back off a little.
+#      tilt.kd   too low: rocks back and forth after a push, too high: jittery torque (plot).
+#                Raise until a push dies out in about one swing.
+#      balance_pitch  if it keeps rolling one way when told to stand still: lean set by the
+#                centre of mass. Set it to the "still: lean" from the score card.
+#   2. speed.kp  too low: slow to reach speed, drifts, too high: rocks while driving.
+#      speed.ki  removes the remaining speed error and drift; too high: slow, big overshoot
+#                and rolling back after a stop ("stop, rolls back" in the score card).
+#      max_lean  caps how hard it accelerates. filter: more = smoother, but later.
+#   3. yaw.kp / yaw.ki   turn tracking; too high: wiggles while turning.
+#   Watch "wheel torque at the limit": above a few % the motors are saturating, the gains are
+#   asking for more than max_wheel_torque.
+# ---------------------------------------------------------------------------------------------
+balance_controller:
+  ros__parameters:
+    type: aze_robot_wheel_biped/BalanceController
+    left_wheel_joint: left_wheel_joint
+    right_wheel_joint: right_wheel_joint
+    imu_sensor: imu_sensor
+    wheel_radius: 0.05          # m
+    max_wheel_torque: 0.8       # N m per wheel (motor limit)
+    wheel_motor:                # GM4108H-120T at the battery voltage: torque drops with speed
+      kt: 0.354                 # N m/A (~27 rpm/V)
+      resistance: 11.1          # ohm
+      voltage: 24.0             # V battery (6S): stall 0.77 N m, top speed 68 rad/s. 0 = no limit
+
+    cmd_vel_topic: /cmd_vel     # TwistStamped, end of the teleop/nav/safety chain
+    cmd_vel_timeout: 0.5        # s without a command -> stand still
+    max_speed: 0.5              # m/s
+    max_yaw_rate: 2.0           # rad/s
+    max_accel: 0.5              # m/s^2, ramp on the speed command
+
+    fall_angle: 0.6             # rad (~35 deg): beyond this the wheels switch off
+    rearm_angle: 0.1            # rad: balancing starts once this upright (at once on start)...
+    rearm_rate: 0.5             # rad/s ...and this still (not swinging through upright)...
+    rearm_time: 0.0             # s ...and after a fall, held there this long (0 in the sim: nobody holds it,
+                                #   reset_world puts it upright; use ~0.5 on a real robot)
+    debug_rate: 50.0            # Hz on ~/debug, 0 = off
+    start_powered: false        # false: starts OFF (limp), switch on with ~/power
+    lift:                       # picked up: a wheel spinning faster than it can drive = off the ground
+      enabled: true
+      speed: 1.2                # m/s of one wheel (above max_speed + turning)
+      time: 0.1                 # s above that before it counts
+      brake: 0.02               # N m per rad/s: wheels braked while lifted (tilt balance keeps running)
+      rearm_time: 0.5           # s with both wheels under 0.3 m/s (set down) before full balancing again
+    jump:                       # ~/jump (tuner Jump button, J in the Drive window): only while standing
+      crouch_bend: 1.2          # rad, how deep it crouches before the push
+      crouch_rate: 3.0          # rad/s, how fast it crouches
+      push_target: -0.4         # rad, where the hips are told to go: further past 0 = harder push
+      push_end: 0.05            # rad, legs this straight = take-off
+      push_timeout: 0.5         # s, give up pushing after this
+      tuck_bend: 0.6            # rad, legs pulled up right after take-off
+      tuck_time: 0.06           # s tucked, then the legs reach out to land_bend
+      land_bend: 0.3            # rad, legs ready for landing (soft: the hip spring, mujoco_model hip_kp)
+      touch_error: 0.15         # rad the legs get pushed in = touch-down
+      flight_timeout: 1.0       # s, counts as landed after this
+      land_time: 0.5            # s at land_bend before rising to standing
+    flip:                       # ~/flip (tuner Flip button, F in the Drive window): backflip from standing
+      crouch_bend: 1.2          # rad, crouch before the flip
+      lean: 0.1                 # rad the body tips back before the push
+      lean_timeout: 1.0         # s, push anyway after this
+      push_target: -0.6         # rad, where the hips are told to go
+      push_wheel: 0.4           # N m forward on the wheels in the push: sets the spin (0.3 short, 0.45 over)
+      tuck_bend: 1.85           # rad, legs tucked while turning
+      air_wheel: 0.0            # N m on the wheels in the air (+ = more backspin)
+      extend_angle: 4.7         # rad turned (270 deg) when the legs reach out to land
+      land_bend: 0.3            # rad, legs ready for landing
+      flight_timeout: 1.2       # s, counts as landed after this
+
+    legs:                       # leg bend, with all four hips (instead of hip_position_controller)
+      enabled: true
+      hip_joints: [left_front_hip_joint, left_rear_hip_joint, right_front_hip_joint, right_rear_hip_joint]
+      bend_signs: [-1.0, 1.0, -1.0, 1.0]   # hip angle = sign * bend (front back, rear forward)
+      rest_bend: 1.85           # rad, folded as far as the wheels go up: resting on wheels and rest feet
+      start_bend: 0.6           # rad, crouched: at the start (start_powered: true) and after a fall
+      stand_bend: 0.0           # rad, standing height to rise to
+      rise_delay: 1.0           # s of balancing before rising
+      rise_rate: 0.3            # rad/s, how fast the legs straighten
+
+    law: pid                    # pid (lqr later)
+    pid:
+      speed:                    # speed error (m/s) -> target lean (rad)
+        kp: 0.10
+        ki: 0.05
+        i_max: 0.10             # rad
+        max_lean: 0.15          # rad
+        filter: 0.05            # s, low-pass on the measured speed
+      tilt:                     # lean error (rad) -> wheel torque (N m per wheel)
+        kp: 6.0
+        kd: 0.4
+        balance_pitch: 0.0      # rad, lean at which the robot balances (centre of mass offset)
+      yaw:                      # turn-rate error (rad/s) -> torque difference (N m)
+        kp: 0.05
+        ki: 0.05
+        i_max: 0.2

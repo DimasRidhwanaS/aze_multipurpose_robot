@@ -31,27 +31,27 @@ APT_PACKAGES=(
   ros-jazzy-launch-ros
   ros-jazzy-ament-index-python
   python3-yaml
-  # aze_models / aze_interface: description + viewing
+  # aze_robot_model / aze_interface: description + viewing
   ros-jazzy-xacro
   ros-jazzy-robot-state-publisher
   ros-jazzy-joint-state-publisher
   ros-jazzy-joint-state-publisher-gui
   ros-jazzy-rviz2
-  # aze_simulator: Gazebo Harmonic + bridge
+  # aze_core_simulator: Gazebo Harmonic + bridge
   ros-jazzy-ros-gz-sim
   ros-jazzy-ros-gz-bridge
-  # aze_simulator: MuJoCo (model builder + viewer)
+  # aze_core_simulator: MuJoCo (model builder + viewer)
   ros-jazzy-mujoco-vendor
   ros-jazzy-rclpy
   ros-jazzy-std-msgs
-  # aze_simulator: ros2_control in MuJoCo
+  # aze_core_simulator: ros2_control in MuJoCo
   ros-jazzy-mujoco-ros2-control
   ros-jazzy-controller-manager
   ros-jazzy-joint-state-broadcaster
   ros-jazzy-imu-sensor-broadcaster
   ros-jazzy-position-controllers
   ros-jazzy-effort-controllers
-  # aze_localization
+  # aze_core_localization_2d
   ros-jazzy-robot-localization
   ros-jazzy-nav2-amcl
   ros-jazzy-nav2-map-server
@@ -59,7 +59,7 @@ APT_PACKAGES=(
   ros-jazzy-pointcloud-to-laserscan
   ros-jazzy-slam-toolbox
   ros-jazzy-nav2-rviz-plugins
-  # aze_navigation
+  # aze_core_navigation_2d
   ros-jazzy-nav2-controller
   ros-jazzy-nav2-planner
   ros-jazzy-nav2-smoother
@@ -70,7 +70,7 @@ APT_PACKAGES=(
   ros-jazzy-nav2-costmap-2d
   ros-jazzy-nav2-navfn-planner
   ros-jazzy-nav2-regulated-pure-pursuit-controller
-  # aze_safety
+  # aze_core_safety
   ros-jazzy-nav2-collision-monitor
   # aze_teleop
   ros-jazzy-twist-mux

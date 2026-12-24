@@ -9,9 +9,9 @@ Each robot has a config folder, aze_interface/config/<robot>/:
     common.yaml     what is fitted (urdf, lidar, camera, stand height), frame names
     hardware.yaml       ros2_control controllers (MuJoCo)
     esp32.yaml          the real robot's ESP32 link: serial port, topic relays (hardware.launch.py)
-    localization.yaml   odom EKF, AMCL (aze_localization)
-    navigation.yaml     Nav2 (aze_navigation)
-    safety.yaml         collision monitor, e-stop, command timeout (aze_safety)
+    localization.yaml   odom EKF, AMCL (aze_core_localization_2d)
+    navigation.yaml     Nav2 (aze_core_navigation_2d)
+    safety.yaml         collision monitor, e-stop, command timeout (aze_core_safety)
     teleop.yaml         command mux (manual overrides Nav2), joystick mapping (aze_teleop)
     features.yaml       which features to start (features.launch.py)
     <feature>.yaml      each feature's parameters (jump.yaml, balance.yaml), from the feature repos
@@ -48,30 +48,30 @@ import xacro
 
 
 ARGS = [
-    ('robot', 'aze_balance_robot', 'Robot to start: a folder in aze_interface/config/'),
+    ('robot', 'aze_robot_wheel_biped', 'Robot to start: a folder in aze_interface/config/'),
     ('lidar', '', 'Lidar fitted: 3d | 2d | none (default: config/<robot>/common.yaml)'),
     ('camera', '', 'Front camera fitted: true | false (default: config/<robot>/common.yaml)'),
     ('stand_h', '', 'Standing hip height above the wheel axle, m (default: config/<robot>/common.yaml)'),
     ('use_sim', 'false', 'Run in a simulator instead of on the real robot'),
     ('simulator', 'gazebo', 'Simulator, used with use_sim:=true: gazebo (driving, sensors, navigation) | mujoco (leg control)'),
     ('gazebo_pose', 'low', 'Gazebo: legs locked low (folded, body near the floor) | stand (standing height)'),
-    ('world', 'flat', 'Gazebo world (aze_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
-    ('drop_objects', '0', 'MuJoCo: add N pyramids to drop on the robot (ros2 run aze_simulator drop_objects.py)'),
+    ('world', 'flat', 'Gazebo world (aze_core_simulator/methods/gazebo/worlds), used with simulator:=gazebo'),
+    ('drop_objects', '0', 'MuJoCo: add N pyramids to drop on the robot (ros2 run aze_core_simulator drop_objects.py)'),
     ('drop_shape', 'pyramid', 'MuJoCo: shape of the droppable objects: pyramid | box'),
     ('drop_mass', '0.15', 'MuJoCo: kg per droppable object'),
-    ('balance', 'true', 'MuJoCo: keep the robot upright and drive it from /cmd_vel (aze_balance_controller)'),
+    ('balance', 'true', "MuJoCo: run the robot's brain controller (config/<robot>/common.yaml brain:), e.g. balance"),
     ('test_stand', 'false', 'MuJoCo: body fixed in the air, wheels free (bench test of the legs)'),
     ('sim_gui', 'true', 'Open the simulator window (Gazebo or MuJoCo viewer), used with use_sim:=true'),
-    ('use_localization', 'true', 'Run localization (aze_localization): odom EKF, and AMCL when there is a map'),
-    ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
-    ('use_safety', 'true', 'Collision monitor, e-stop and command timeout in front of /cmd_vel (aze_safety)'),
+    ('use_localization', 'true', 'Run localization (aze_core_localization_2d): odom EKF, and AMCL when there is a map'),
+    ('use_navigation', 'true', 'Run navigation (aze_core_navigation_2d): Nav2, needs AMCL (a map and a lidar)'),
+    ('use_safety', 'true', 'Collision monitor, e-stop and command timeout in front of /cmd_vel (aze_core_safety)'),
     ('use_teleop', 'true', 'Command mux: manual driving on /cmd_vel_teleop overrides Nav2 (aze_teleop)'),
     ('keyboard', 'false', 'Open the Drive window: hold W A S D / arrow keys to drive (aze_teleop drive.py)'),
     ('joystick', 'false', 'Start the gamepad driver (hold LB and use the sticks)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
-    ('route', '', 'Patrol this route once Nav2 is up (name in aze_navigation/routes, or a .yaml path)'),
+    ('route', '', 'Patrol this route once Nav2 is up (name in aze_core_navigation_2d/routes, or a .yaml path)'),
     ('slam', 'false', 'Build a new map with SLAM Toolbox instead of loading one (AMCL). Nav2 runs on the growing map'),
-    ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
+    ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_core_simulator/methods/gazebo/maps)'),
     ('use_hardware', 'false', 'Without a simulator: connect the real robot (hardware.launch.py, ESP32 via micro-ROS). Not tested yet: no ESP32'),
     ('device', '', 'ESP32 serial port (default: config/<robot>/esp32.yaml)'),
     ('use_sim_time', 'false', 'Use the simulator clock (always on with use_sim:=true)'),
@@ -102,7 +102,7 @@ def load_config(context):
 
 def robot_description(context, robot, common):
     desc = common['description']
-    path = os.path.join(get_package_share_directory('aze_models'), 'urdf', f"{desc['urdf']}.urdf.xacro")
+    path = os.path.join(get_package_share_directory('aze_robot_model'), 'urdf', f"{desc['urdf']}.urdf.xacro")
     if not os.path.isfile(path):
         raise RuntimeError(f"urdf '{desc['urdf']}' (config/{robot}/common.yaml) not found: no {path}")
     mappings = {'lidar': str(desc['lidar']),
@@ -118,8 +118,8 @@ def robot_description(context, robot, common):
             if pose == 'low':
                 mappings['stand_h'] = str(desc.get('low_h', desc['stand_h']))
         if simulator == 'mujoco':
-            # where aze_simulator's MuJoCo launch writes the model; the hardware plugin loads it
-            mappings['mujoco_model'] = os.path.expanduser(f'~/.ros/aze_simulator/mujoco/{robot}.xml')
+            # where aze_core_simulator's MuJoCo launch writes the model; the hardware plugin loads it
+            mappings['mujoco_model'] = os.path.expanduser(f'~/.ros/aze_core_simulator/mujoco/{robot}.xml')
             mappings['sim_headless'] = str(arg(context, 'sim_gui') != 'true').lower()
     return xacro.process_file(path, mappings=mappings).toxml()
 
@@ -129,7 +129,7 @@ def find_map(context):
     if arg(context, 'map'):
         return os.path.expanduser(arg(context, 'map'))
     if arg(context, 'use_sim') == 'true' and arg(context, 'simulator') == 'gazebo':
-        path = os.path.join(get_package_share_directory('aze_simulator'), 'methods', 'gazebo', 'maps',
+        path = os.path.join(get_package_share_directory('aze_core_simulator'), 'methods', 'gazebo', 'maps',
                             f"{arg(context, 'world')}.yaml")
         if os.path.isfile(path):
             return path
@@ -146,7 +146,7 @@ def launch_setup(context):
     actions = []
     if use_sim:
         actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_simulator'), 'launch', 'sim.launch.py')),
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_core_simulator'), 'launch', 'sim.launch.py')),
             launch_arguments={'simulator': arg(context, 'simulator'),
                               'world': arg(context, 'world'),
                               'gui': arg(context, 'sim_gui'),
@@ -192,7 +192,7 @@ def launch_setup(context):
             ))
     if safety:
         actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_safety'), 'launch', 'safety.launch.py')),
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_core_safety'), 'launch', 'safety.launch.py')),
             launch_arguments={'params_file': os.path.join(folder, 'safety.yaml'), 'lidar': lidar,
                               'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
@@ -222,7 +222,7 @@ def launch_setup(context):
         elif use_sim or hardware:
             fixed_frame = common['frames']['odom']
         actions.append(IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_localization'), 'launch', 'localization.launch.py')),
+            PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_core_localization_2d'), 'launch', 'localization.launch.py')),
             launch_arguments={'params_file': os.path.join(folder, 'localization.yaml'),
                               'global_method': global_method,
                               'map': map_file, 'lidar': lidar,
@@ -231,14 +231,14 @@ def launch_setup(context):
         if arg(context, 'use_navigation') == 'true':
             if global_method != 'none':
                 actions.append(IncludeLaunchDescription(
-                    PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'navigation.launch.py')),
+                    PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_core_navigation_2d'), 'launch', 'navigation.launch.py')),
                     launch_arguments={'params_file': os.path.join(folder, 'navigation.yaml'), 'lidar': lidar,
                                       'cmd_vel_topic': cmd_topic,
                                       'use_sim_time': str(use_sim_time).lower()}.items(),
                 ))
                 if arg(context, 'route'):
                     actions.append(IncludeLaunchDescription(
-                        PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'patrol.launch.py')),
+                        PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_core_navigation_2d'), 'launch', 'patrol.launch.py')),
                         launch_arguments={'route': arg(context, 'route'),
                                           'use_sim_time': str(use_sim_time).lower()}.items(),
                     ))

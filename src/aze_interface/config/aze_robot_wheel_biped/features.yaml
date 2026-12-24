@@ -1,0 +1,14 @@
+# aze_robot_wheel_biped: features, started by aze_interface features.launch.py.
+#
+# Jump, backflip and balance are not separate features on this robot: they run inside its brain,
+# the balance_controller of aze_robot_wheel_biped (common.yaml brain:), started by the simulator.
+#
+# Contract for a feature package <package> (its own repo, aze.repos):
+#   launch/<package>.launch.py  with launch arguments
+#       params_file   this robot's <params> file (config/<robot>/<params>), '' if it has none
+#       use_sim_time  true | false
+#       robot         robot name (the config folder)
+# A feature that is enabled but not built is skipped with a message.
+#   features:
+#     <name>: {enabled: true, package: <package>, params: <name>.yaml}
+features: {}

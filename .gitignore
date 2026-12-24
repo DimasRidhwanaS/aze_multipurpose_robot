@@ -4,10 +4,9 @@ install/
 log/
 
 # repos pulled in by `vcs import src < aze.repos` (each is its own git repo)
-src/aze_msgs/
-src/aze_jump_feature/
-src/aze_balance_feature/
-src/external/
+# (no trailing slash: also matches a symlink to a local clone)
+src/aze_robot_wheel_biped
+src/external
 
 # python / editor
 __pycache__/

@@ -2,7 +2,7 @@
 #
 #   Nav2      -> /cmd_vel_nav      \
 #   keyboard  -> /cmd_vel_teleop    > twist_mux (highest priority that is still talking wins)
-#   joystick  -> /cmd_vel_teleop   /    -> /cmd_vel_request -> aze_safety -> /cmd_vel (wheels)
+#   joystick  -> /cmd_vel_teleop   /    -> /cmd_vel_request -> aze_core_safety -> /cmd_vel (wheels)
 #
 # Manual driving overrides Nav2 while you send commands; 0.5 s after you stop, Nav2 takes over
 # again. Safety (collision monitor, e-stop, timeout) still applies to manual driving.

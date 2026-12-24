@@ -4,17 +4,10 @@
 # Each is a separate git repo: commit and push inside its folder, not from here.
 # The folders are listed in .gitignore, so this repo never tracks their contents.
 repositories:
-  aze_msgs:
+  # robot brains: one repo per robot (its body is in aze_robot_model, its settings in aze_interface/config/<robot>)
+  aze_robot_wheel_biped:        # balance, jump, backflip
     type: git
-    url: https://github.com/DimasRidhwanaS/aze_msgs.git
-    version: main
-  aze_jump_feature:
-    type: git
-    url: https://github.com/DimasRidhwanaS/aze_jump_feature.git
-    version: main
-  aze_balance_feature:
-    type: git
-    url: https://github.com/DimasRidhwanaS/aze_balance_feature.git
+    url: https://github.com/DimasRidhwanaS/aze_robot_wheel_biped.git
     version: main
   # third-party code not released as apt packages for Jazzy
   external/micro_ros_agent:     # PC side of the ESP32 link (hardware.launch.py)

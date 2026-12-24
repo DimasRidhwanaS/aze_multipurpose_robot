@@ -1,0 +1,23 @@
+# aze_robot_wheel_biped: what is fitted and how it's built.
+# Read by aze_interface main.launch.py (not ROS parameters). Launch arguments override:
+#   ros2 launch aze_interface main.launch.py lidar:=2d
+description:
+  urdf: aze_robot_wheel_biped          # aze_robot_model/urdf/<urdf>.urdf.xacro
+  lidar: 3d                        # 3d (Livox Mid-360) | 2d (RPLidar A1) | none
+  camera: true                     # RealSense D435i on the front bracket
+  stand_h: 0.210                   # m, hip height above the wheel axle when standing (all joints 0)
+  low_h: 0.043                     # m, hip height with the legs folded low: Gazebo gazebo_pose:=low.
+                                   #   Lowest possible is 0.040 (legs folded 1.85 rad), where the rest
+                                   #   pegs touch the floor; 0.043 keeps them 3 mm clear for driving
+
+brain:                             # this robot's own package: its own repo, pulled in by aze.repos
+  package: aze_robot_wheel_biped   #   balance, jump, backflip (ros2_control controller) + tuning tools
+  mujoco:                          # what aze_core_simulator's MuJoCo method starts (balance:=true)
+    controller: balance_controller           # gains: hardware.yaml, section balance_controller
+    defaults: config/balance_controller.yaml # in the brain package: loaded before hardware.yaml
+    after_start: start_low.py                # once it is up: puts the robot upright on the floor
+
+frames:                            # REP 105
+  base: base_footprint
+  odom: odom
+  map: map

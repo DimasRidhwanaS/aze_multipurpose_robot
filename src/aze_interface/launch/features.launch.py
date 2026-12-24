@@ -62,7 +62,7 @@ def launch_setup(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('robot', default_value='aze_balance_robot', description='Robot: a folder in aze_interface/config/'),
+        DeclareLaunchArgument('robot', default_value='aze_robot_wheel_biped', description='Robot: a folder in aze_interface/config/'),
         DeclareLaunchArgument('only', default_value='', description='Start just these features (e.g. jump or "jump balance"), enabled or not'),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         OpaqueFunction(function=launch_setup),
