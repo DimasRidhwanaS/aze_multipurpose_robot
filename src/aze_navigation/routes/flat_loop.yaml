@@ -1,0 +1,11 @@
+# flat world: the four corners of the room.
+frame: map
+loops: 0            # 0 = forever
+wait: 2.0           # s at each point
+on_failure: skip    # skip | stop
+points:             # yaw (rad) optional: default faces the next point
+  - {name: home, x: 0.0, y: 0.0}
+  - {name: corner_se, x: 2.8, y: -2.8}
+  - {name: corner_ne, x: 2.9, y: 3.0}
+  - {name: corner_nw, x: -3.0, y: 3.2}
+  - {name: corner_sw, x: -3.0, y: -3.1}

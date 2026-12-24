@@ -62,6 +62,7 @@ ARGS = [
     ('use_teleop', 'true', 'Command mux: manual driving on /cmd_vel_teleop overrides Nav2 (aze_teleop)'),
     ('joystick', 'false', 'Start the gamepad driver (hold LB and use the sticks)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
+    ('route', '', 'Patrol this route once Nav2 is up (name in aze_navigation/routes, or a .yaml path)'),
     ('slam', 'false', 'Build a new map with SLAM Toolbox instead of loading one (AMCL). Nav2 runs on the growing map'),
     ('map', '', 'Map yaml for AMCL (default in Gazebo: the world\'s map in aze_simulator/methods/gazebo/maps)'),
     ('use_hardware', 'false', 'Without a simulator: connect the real robot (hardware.launch.py, ESP32 via micro-ROS). Not tested yet: no ESP32'),
@@ -212,6 +213,12 @@ def launch_setup(context):
                                       'cmd_vel_topic': cmd_topic,
                                       'use_sim_time': str(use_sim_time).lower()}.items(),
                 ))
+                if arg(context, 'route'):
+                    actions.append(IncludeLaunchDescription(
+                        PythonLaunchDescriptionSource(os.path.join(get_package_share_directory('aze_navigation'), 'launch', 'patrol.launch.py')),
+                        launch_arguments={'route': arg(context, 'route'),
+                                          'use_sim_time': str(use_sim_time).lower()}.items(),
+                    ))
             else:
                 actions.append(LogInfo(msg='Navigation off: needs AMCL (a map and a lidar) or SLAM.'))
     if arg(context, 'use_features') == 'true':

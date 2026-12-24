@@ -1,0 +1,14 @@
+# warehouse world: the 1.0 m aisles and the loading area (not the 0.7 m aisle).
+frame: map
+loops: 0
+wait: 2.0
+on_failure: skip
+points:
+  - {name: dock, x: 0.0, y: 0.0}
+  - {name: aisle_1, x: 4.5, y: 2.9}
+  - {name: east_end, x: 6.5, y: 0.0}
+  - {name: aisle_3, x: 4.0, y: -0.3}
+  - {name: east_south, x: 6.5, y: -2.9}
+  - {name: aisle_5, x: 3.5, y: -2.9}
+  - {name: loading_s, x: -4.0, y: -3.2}
+  - {name: loading_n, x: -6.2, y: 1.5}

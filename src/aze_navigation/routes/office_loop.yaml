@@ -1,0 +1,13 @@
+# office world: the corridor and all six rooms through their doorways.
+frame: map
+loops: 0
+wait: 2.0
+on_failure: skip
+points:
+  - {name: corridor, x: 0.0, y: 0.0}
+  - {name: room_nw, x: -6.0, y: 3.0}
+  - {name: room_sw, x: -6.5, y: -2.5}
+  - {name: room_s, x: 0.0, y: -3.0}
+  - {name: room_se, x: 6.0, y: -4.5}
+  - {name: room_ne, x: 5.0, y: 3.0}
+  - {name: room_n, x: 0.0, y: 5.2}

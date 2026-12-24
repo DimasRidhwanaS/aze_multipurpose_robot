@@ -47,6 +47,12 @@ Visualization Manager:
       Topic:
         Value: /safety/slowdown_zone
       Color: 255; 170; 0
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Patrol route
+      Enabled: true
+      Topic:
+        Value: /patrol/route
+        Durability Policy: Transient Local
     - Class: rviz_default_plugins/Grid
       Name: Grid
       Enabled: true
