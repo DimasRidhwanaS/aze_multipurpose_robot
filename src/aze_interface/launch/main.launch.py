@@ -27,7 +27,8 @@ AMCL runs; send goals with RViz "2D Goal Pose".
 Command path (Gazebo or the real robot):
     Nav2 /cmd_vel_nav, manual /cmd_vel_teleop -> twist_mux (use_teleop; manual wins)
     -> /cmd_vel_request -> safety (use_safety: collision monitor, e-stop, timeout) -> /cmd_vel
-Drive by hand: ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/cmd_vel_teleop
+Drive by hand: keyboard:=true (Drive window: hold W A S D / arrows), or ros2 run aze_teleop drive.py.
+In MuJoCo too while balancing (no safety layer there: no lidar).
 All commands are geometry_msgs/TwistStamped. Off in MuJoCo, which has no /cmd_vel.
 Features (use_features): jump, balance, ... from their own repos, via features.launch.py.
 Later steps add the real sensor drivers.
@@ -65,6 +66,7 @@ ARGS = [
     ('use_navigation', 'true', 'Run navigation (aze_navigation): Nav2, needs AMCL (a map and a lidar)'),
     ('use_safety', 'true', 'Collision monitor, e-stop and command timeout in front of /cmd_vel (aze_safety)'),
     ('use_teleop', 'true', 'Command mux: manual driving on /cmd_vel_teleop overrides Nav2 (aze_teleop)'),
+    ('keyboard', 'false', 'Open the Drive window: hold W A S D / arrow keys to drive (aze_teleop drive.py)'),
     ('joystick', 'false', 'Start the gamepad driver (hold LB and use the sticks)'),
     ('use_features', 'true', 'Start the features in config/<robot>/features.yaml (features.launch.py)'),
     ('route', '', 'Patrol this route once Nav2 is up (name in aze_navigation/routes, or a .yaml path)'),
@@ -164,8 +166,12 @@ def launch_setup(context):
         ))
     # safety sits between every command sender and the wheels (Gazebo or the real robot)
     lidar = str(common['description']['lidar'])
-    drives = (use_sim and arg(context, 'simulator') == 'gazebo') or hardware
-    safety = arg(context, 'use_safety') == 'true' and drives
+    # MuJoCo drives too when the balance controller runs (it listens on /cmd_vel). No lidar
+    # there, so no safety layer; the balance controller stops by itself after cmd_vel_timeout
+    mujoco_drives = (use_sim and arg(context, 'simulator') == 'mujoco' and arg(context, 'balance') == 'true'
+                     and arg(context, 'test_stand') != 'true')
+    drives = (use_sim and arg(context, 'simulator') == 'gazebo') or hardware or mujoco_drives
+    safety = arg(context, 'use_safety') == 'true' and drives and not mujoco_drives
     teleop = arg(context, 'use_teleop') == 'true' and drives
     mux_out = '/cmd_vel_request' if safety else '/cmd_vel'
     cmd_topic = '/cmd_vel_nav' if teleop else mux_out      # where Nav2 sends its commands
@@ -176,6 +182,8 @@ def launch_setup(context):
             launch_arguments={'params_file': os.path.join(folder, 'teleop.yaml'), 'cmd_vel_out': mux_out,
                               'use_sim_time': str(use_sim_time).lower()}.items(),
         ))
+        if arg(context, 'keyboard') == 'true':
+            actions.append(Node(package='aze_teleop', executable='drive.py', output='screen'))
         if arg(context, 'joystick') == 'true':
             actions.append(IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(os.path.join(share, 'launch', 'joystick.launch.py')),
