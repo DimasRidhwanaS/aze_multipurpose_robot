@@ -192,6 +192,12 @@ ros2 run aze_balance_controller balance_test.py --log ~/tuning.csv --note "first
 - Picked up: a wheel spinning faster than the robot can drive (`lift.speed`, 1.2 m/s) means
   it is off the ground. It keeps balancing the tilt but drops the speed correction and brakes
   the wheels, so it lands balancing instead of shooting off (`lift:` in `hardware.yaml`).
+- Jump (from standing, MuJoCo): tuner "Jump" button, J in the Drive window (`keyboard:=true`),
+  or `ros2 service call /balance_controller/jump std_srvs/srv/Trigger`. It crouches, pushes
+  with all four hips, tucks, reaches out and lands soft, balancing the whole time. The state
+  line reports how high (from the time the accelerometer reads free fall). Settings: `jump:` in
+  `hardware.yaml` / the Jump sliders. In the sim it reaches about 25 cm; the sim's hip motors
+  have no speed limit, so expect less on the real robot.
 - Slider values are lost on relaunch: copy the good ones into `hardware.yaml`.
 
 ### Making a map
@@ -210,11 +216,13 @@ In Gazebo the world's own exact map is used by default, so SLAM is only needed f
 ### Driving by hand
 
 Manual commands override Nav2 while you send them; half a second after you stop, Nav2 carries
-on. The safety layer still applies. In a second terminal:
+on. The safety layer still applies (Gazebo, real robot; MuJoCo has no lidar, so none there).
+Add `keyboard:=true` to the launch for the Drive window: click it, hold W A S D or the arrow
+keys, let go to stop, Space = stop now, J = jump (MuJoCo balance robot). Sliders set the top
+speed and turn rate. Without relaunching: `ros2 run aze_teleop drive.py`.
 
 ```bash
-ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args -p stamped:=true -r cmd_vel:=/cmd_vel_teleop
-ros2 launch aze_interface main.launch.py use_sim:=true joystick:=true    # gamepad: hold LB, use the sticks
+ros2 launch aze_interface main.launch.py use_sim:=true simulator:=mujoco keyboard:=true
 ```
 
 Emergency stop (and release with `false`):

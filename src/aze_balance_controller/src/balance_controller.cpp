@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #include "pluginlib/class_list_macros.hpp"
 
@@ -13,7 +14,7 @@ using controller_interface::interface_configuration_type;
 using controller_interface::InterfaceConfiguration;
 
 // state interface order (see state_interface_configuration)
-enum { LEFT_VEL, RIGHT_VEL, QX, QY, QZ, QW, GX, GY, GZ };
+enum { LEFT_VEL, RIGHT_VEL, QX, QY, QZ, QW, GX, GY, GZ, AX, AY, AZ, N_STATE };   // then the hip positions
 
 CallbackReturn BalanceController::on_init()
 {
@@ -36,6 +37,17 @@ CallbackReturn BalanceController::on_init()
   node->declare_parameter("law", "pid");
   node->declare_parameter("start_powered", true);
   node->declare_parameter("lift.enabled", true);
+  declare_slider(node, "jump.crouch_bend", 1.2, 0.2, 1.85, "rad, how deep it crouches before the push");
+  declare_slider(node, "jump.crouch_rate", 3.0, 0.5, 10.0, "rad/s, how fast it crouches");
+  declare_slider(node, "jump.push_target", -0.4, -0.8, 0.5, "rad, where the hips are told to go: further past 0 = harder push");
+  declare_slider(node, "jump.push_end", 0.05, -0.3, 0.6, "rad, legs this straight = take-off");
+  declare_slider(node, "jump.push_timeout", 0.5, 0.05, 2.0, "s, give up pushing after this");
+  declare_slider(node, "jump.tuck_bend", 0.6, 0.0, 1.85, "rad, legs pulled up right after take-off");
+  declare_slider(node, "jump.tuck_time", 0.06, 0.0, 0.5, "s tucked before reaching out to land");
+  declare_slider(node, "jump.land_bend", 0.3, 0.0, 1.5, "rad, legs ready for landing");
+  declare_slider(node, "jump.touch_error", 0.15, 0.02, 0.8, "rad the legs get pushed in = touch-down");
+  declare_slider(node, "jump.flight_timeout", 1.0, 0.1, 3.0, "s, counts as landed after this");
+  declare_slider(node, "jump.land_time", 0.5, 0.0, 3.0, "s at land_bend before rising to standing");
   declare_slider(node, "lift.speed", 1.2, 0.3, 5.0, "m/s of one wheel that counts as off the ground");
   declare_slider(node, "lift.time", 0.1, 0.0, 1.0, "s above lift.speed before it counts");
   declare_slider(node, "lift.brake", 0.02, 0.0, 0.2, "N m per rad/s, wheel brake while lifted");
@@ -72,7 +84,8 @@ InterfaceConfiguration BalanceController::state_interface_configuration() const
   std::vector<std::string> names{
     left_wheel_ + "/velocity", right_wheel_ + "/velocity",
     imu_ + "/orientation.x", imu_ + "/orientation.y", imu_ + "/orientation.z", imu_ + "/orientation.w",
-    imu_ + "/angular_velocity.x", imu_ + "/angular_velocity.y", imu_ + "/angular_velocity.z"};
+    imu_ + "/angular_velocity.x", imu_ + "/angular_velocity.y", imu_ + "/angular_velocity.z",
+    imu_ + "/linear_acceleration.x", imu_ + "/linear_acceleration.y", imu_ + "/linear_acceleration.z"};
   if (legs_enabled_) {
     for (const auto & j : hip_joints_) {
       names.push_back(j + "/position");   // to let the hips go limp when powered off
@@ -88,7 +101,10 @@ const std::vector<std::string> LIVE_PARAMS{
   "max_wheel_torque", "cmd_vel_timeout", "max_speed", "max_yaw_rate", "max_accel",
   "fall_angle", "rearm_angle", "rearm_time", "rearm_rate",
   "legs.rest_bend", "legs.start_bend", "legs.stand_bend", "legs.rise_delay", "legs.rise_rate",
-  "lift.speed", "lift.time", "lift.brake", "lift.rearm_time"};
+  "lift.speed", "lift.time", "lift.brake", "lift.rearm_time",
+  "jump.crouch_bend", "jump.crouch_rate", "jump.push_target", "jump.push_end", "jump.push_timeout",
+  "jump.tuck_bend", "jump.tuck_time", "jump.land_bend", "jump.touch_error", "jump.flight_timeout",
+  "jump.land_time"};
 }
 
 void BalanceController::load_live_params()
@@ -112,6 +128,17 @@ void BalanceController::load_live_params()
   lift_time_ = node->get_parameter("lift.time").as_double();
   lift_brake_ = node->get_parameter("lift.brake").as_double();
   lift_rearm_time_ = node->get_parameter("lift.rearm_time").as_double();
+  jump_crouch_bend_ = node->get_parameter("jump.crouch_bend").as_double();
+  jump_crouch_rate_ = node->get_parameter("jump.crouch_rate").as_double();
+  jump_push_target_ = node->get_parameter("jump.push_target").as_double();
+  jump_push_end_ = node->get_parameter("jump.push_end").as_double();
+  jump_push_timeout_ = node->get_parameter("jump.push_timeout").as_double();
+  jump_tuck_bend_ = node->get_parameter("jump.tuck_bend").as_double();
+  jump_tuck_time_ = node->get_parameter("jump.tuck_time").as_double();
+  jump_land_bend_ = node->get_parameter("jump.land_bend").as_double();
+  jump_touch_error_ = node->get_parameter("jump.touch_error").as_double();
+  jump_flight_timeout_ = node->get_parameter("jump.flight_timeout").as_double();
+  jump_land_time_ = node->get_parameter("jump.land_time").as_double();
 }
 
 std::string BalanceController::check_param(const rclcpp::Parameter & p) const
@@ -136,6 +163,9 @@ std::string BalanceController::check_param(const rclcpp::Parameter & p) const
     return "must be a decimal number (e.g. 1.0, not 1)";
   }
   const double v = p.as_double();
+  if (name.rfind("jump.", 0) == 0) {
+    return "";   // the slider range is the check
+  }
   if (name.rfind("legs.", 0) == 0 && name.find("bend") != std::string::npos) {
     return (v >= 0.0 && v <= 2.0) ? "" : "must be between 0 and 2.0 rad";
   }
@@ -217,6 +247,13 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
       res->success = true;
       res->message = req->data ? "powering on" : "powering off";
     });
+  jump_srv_ = node->create_service<std_srvs::srv::Trigger>(
+    "~/jump", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
+                     std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
+      jump_request_ = true;
+      res->success = true;
+      res->message = "jump requested (watch ~/state: it only jumps while balancing at standing height)";
+    });
   park_srv_ = node->create_service<std_srvs::srv::Trigger>(
     "~/park", [this](const std::shared_ptr<std_srvs::srv::Trigger::Request>,
                      std::shared_ptr<std_srvs::srv::Trigger::Response> res) {
@@ -238,7 +275,7 @@ CallbackReturn BalanceController::on_configure(const rclcpp_lifecycle::State &)
 CallbackReturn BalanceController::on_activate(const rclcpp_lifecycle::State &)
 {
   const size_t hips = legs_enabled_ ? hip_joints_.size() : 0;
-  if (command_interfaces_.size() != 2 + hips || state_interfaces_.size() != 9 + hips) {
+  if (command_interfaces_.size() != 2 + hips || state_interfaces_.size() != N_STATE + hips) {
     RCLCPP_ERROR(get_node()->get_logger(), "Wrong number of interfaces");
     return CallbackReturn::ERROR;
   }
@@ -267,12 +304,21 @@ CallbackReturn BalanceController::on_deactivate(const rclcpp_lifecycle::State &)
   return CallbackReturn::SUCCESS;
 }
 
+void BalanceController::report(const std::string & text)
+{
+  RCLCPP_INFO(get_node()->get_logger(), "%s", text.c_str());
+  if (pending_states_.size() < 16) {
+    pending_states_.push_back(text);
+  }
+}
+
 void BalanceController::set_mode(Mode mode, const std::string & why)
 {
   if (mode == mode_) {
     return;
   }
   mode_ = mode;
+  jump_ = Jump::NONE;   // any mode change ends a jump
   const char * names[] = {"WAITING", "BALANCING", "FALLEN", "OFF", "PARK", "LIFTED"};
   const std::string text = std::string(names[static_cast<int>(mode)]) + ": " + why;
   RCLCPP_INFO(get_node()->get_logger(), "%s", text.c_str());
@@ -285,7 +331,7 @@ double BalanceController::measured_bend() const
 {
   double sum = 0.0;
   for (size_t i = 0; i < hip_joints_.size(); ++i) {
-    sum += bend_signs_[i] * state_interfaces_[9 + i].get_optional<double>().value_or(bend_signs_[i] * bend_);
+    sum += bend_signs_[i] * state_interfaces_[N_STATE + i].get_optional<double>().value_or(bend_signs_[i] * bend_);
   }
   return hip_joints_.empty() ? bend_ : sum / hip_joints_.size();
 }
@@ -309,8 +355,8 @@ void BalanceController::write_torques(double left, double right)
 controller_interface::return_type BalanceController::update(const rclcpp::Time & time, const rclcpp::Duration & period)
 {
   const double dt = std::max(period.seconds(), 1e-4);
-  double s[9];
-  for (size_t i = 0; i < 9; ++i) {
+  double s[N_STATE];
+  for (size_t i = 0; i < N_STATE; ++i) {
     const auto v = state_interfaces_[i].get_optional<double>();
     if (!v) {
       return controller_interface::return_type::OK;   // no fresh data this cycle: keep the last torques
@@ -414,8 +460,8 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
         set_mode(Mode::FALLEN, "tilted past fall_angle, wheels off");
         break;
       }
-      // off the ground: a wheel spins faster than the robot can drive
-      if (lift_enabled_) {
+      // off the ground: a wheel spins faster than the robot can drive (not during a jump)
+      if (lift_enabled_ && jump_ == Jump::NONE) {
         const bool fast = std::max(std::abs(s[LEFT_VEL]), std::abs(s[RIGHT_VEL])) * wheel_radius_ > lift_speed_;
         lift_timer_ = fast ? lift_timer_ + dt : 0.0;
         if (lift_timer_ > lift_time_) {
@@ -426,15 +472,92 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
           break;
         }
       }
-      out = law_->update({pitch, pitch_rate, speed, yaw_rate, speed_ref_, yaw_cmd, dt});
+      if (jump_ == Jump::FLIGHT || jump_ == Jump::LAND) {
+        // in the air / just landed: tilt only (no speed loop to wind up while the wheels are free)
+        out = law_->update({pitch, pitch_rate, 0.0, yaw_rate, 0.0, 0.0, dt});
+      } else {
+        out = law_->update({pitch, pitch_rate, speed, yaw_rate, speed_ref_, yaw_cmd, dt});
+      }
       break;
   }
   if (mode_ == Mode::BALANCING) {
     write_torques(out.left_torque, out.right_torque);
-    // legs: stay low for rise_delay, then straighten towards stand_bend
     balancing_time_ += dt;
-    if (balancing_time_ > rise_delay_) {
-      bend_ += std::clamp(stand_bend_ - bend_, -rise_rate_ * dt, rise_rate_ * dt);
+    jump_clock_ += dt;
+    if (jump_request_.exchange(false)) {
+      if (!legs_enabled_ || jump_ != Jump::NONE || balancing_time_ < rise_delay_ ||
+          std::abs(measured_bend() - stand_bend_) > 0.1) {
+        report("BALANCING: jump refused: only while balancing at standing height");
+      } else {
+        jump_ = Jump::CROUCH;
+        jump_time_ = 0.0;
+        report("BALANCING: jump: crouch");
+      }
+    }
+    if (jump_ == Jump::NONE) {
+      // legs: stay low for rise_delay, then straighten towards stand_bend
+      if (balancing_time_ > rise_delay_) {
+        bend_ += std::clamp(stand_bend_ - bend_, -rise_rate_ * dt, rise_rate_ * dt);
+      }
+    } else {
+      jump_time_ += dt;
+      const double q = measured_bend();
+      switch (jump_) {
+        case Jump::CROUCH:
+          bend_ += std::clamp(jump_crouch_bend_ - bend_, -jump_crouch_rate_ * dt, jump_crouch_rate_ * dt);
+          if ((std::abs(bend_ - jump_crouch_bend_) < 1e-6 && std::abs(q - jump_crouch_bend_) < 0.08) ||
+              jump_time_ > 2.0) {
+            jump_ = Jump::PUSH;
+            jump_time_ = 0.0;
+            report("BALANCING: jump: push");
+          }
+          break;
+        case Jump::PUSH:
+          bend_ = jump_push_target_;
+          if (q <= jump_push_end_ || jump_time_ > jump_push_timeout_) {
+            jump_ = Jump::FLIGHT;
+            jump_time_ = 0.0;
+            flight_start_ = jump_clock_;
+            free_fall_ = 0.0;
+            land_armed_ = false;
+            law_->reset();
+            report("BALANCING: jump: take-off");
+          }
+          break;
+        case Jump::FLIGHT: {
+          // truly airborne: the accelerometer reads about 0 g in free fall
+          if (std::sqrt(s[AX] * s[AX] + s[AY] * s[AY] + s[AZ] * s[AZ]) < 3.0) {
+            free_fall_ += dt;
+          }
+          bend_ = jump_time_ < jump_tuck_time_ ? jump_tuck_bend_ : jump_land_bend_;
+          if (jump_time_ >= jump_tuck_time_ && std::abs(q - jump_land_bend_) < 0.08) {
+            land_armed_ = true;   // legs out and ready: from now on a push-in is the ground
+          }
+          const bool touch = land_armed_ && q - jump_land_bend_ > jump_touch_error_;
+          if (touch || jump_time_ > jump_flight_timeout_) {
+            // height from the time in free fall: up and down take equal time, h = g t^2 / 8
+            const double t = free_fall_;
+            char text[160];
+            std::snprintf(text, sizeof(text), "BALANCING: jump: landed%s, %.0f ms in the air, about %.1f cm up",
+                          touch ? "" : " (flight_timeout)", t * 1000.0, 9.81 * t * t / 8.0 * 100.0);
+            report(text);
+            jump_ = Jump::LAND;
+            jump_time_ = 0.0;
+          }
+          break;
+        }
+        case Jump::LAND:
+          bend_ = jump_land_bend_;
+          if (jump_time_ > jump_land_time_) {
+            law_->reset();
+            speed_ref_ = 0.0;
+            jump_ = Jump::NONE;
+            report("BALANCING: jump done, rising");
+          }
+          break;
+        case Jump::NONE:
+          break;
+      }
     }
   } else {
     write_torques(0.0, 0.0);
@@ -453,7 +576,7 @@ controller_interface::return_type BalanceController::update(const rclcpp::Time &
     // limp: each hip is told to stay where it is, so the motor only damps (like a switched-off
     // motor being back-driven)
     for (size_t i = 0; legs_enabled_ && i < hip_joints_.size(); ++i) {
-      const auto q = state_interfaces_[9 + i].get_optional<double>();
+      const auto q = state_interfaces_[N_STATE + i].get_optional<double>();
       if (q) {
         (void)command_interfaces_[2 + i].set_value(*q);
       }

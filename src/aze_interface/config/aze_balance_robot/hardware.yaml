@@ -95,6 +95,18 @@ balance_controller:
       time: 0.1                 # s above that before it counts
       brake: 0.02               # N m per rad/s: wheels braked while lifted (tilt balance keeps running)
       rearm_time: 0.5           # s with both wheels under 0.3 m/s (set down) before full balancing again
+    jump:                       # ~/jump (tuner Jump button, J in the Drive window): only while standing
+      crouch_bend: 1.2          # rad, how deep it crouches before the push
+      crouch_rate: 3.0          # rad/s, how fast it crouches
+      push_target: -0.4         # rad, where the hips are told to go: further past 0 = harder push
+      push_end: 0.05            # rad, legs this straight = take-off
+      push_timeout: 0.5         # s, give up pushing after this
+      tuck_bend: 0.6            # rad, legs pulled up right after take-off
+      tuck_time: 0.06           # s tucked, then the legs reach out to land_bend
+      land_bend: 0.3            # rad, legs ready for landing (soft: the hip spring, mujoco_model hip_kp)
+      touch_error: 0.15         # rad the legs get pushed in = touch-down
+      flight_timeout: 1.0       # s, counts as landed after this
+      land_time: 0.5            # s at land_bend before rising to standing
 
     legs:                       # leg bend, with all four hips (instead of hip_position_controller)
       enabled: true

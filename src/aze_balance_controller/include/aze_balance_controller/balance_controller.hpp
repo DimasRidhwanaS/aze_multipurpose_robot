@@ -19,6 +19,16 @@
 //             rests level (on wheels and rest feet), then OFF
 //   Power on from OFF/PARK: balancing starts and the legs rise from where they are.
 //
+// Jump: service ~/jump (std_srvs/Trigger), only while BALANCING at standing height. Stays in
+// BALANCING (balance never stops) and runs a sequence driven by what the legs feel:
+//   CROUCH  legs fold to jump.crouch_bend at jump.crouch_rate
+//   PUSH    hips told to go past straight (jump.push_target): full motor torque, until the legs
+//           are straight (jump.push_end) = take-off
+//   FLIGHT  legs tuck (jump.tuck_bend) for jump.tuck_time, then reach out to jump.land_bend;
+//           wheels keep the body level (tilt only, no speed loop). Touch-down = the legs get
+//           pushed jump.touch_error further in than commanded
+//   LAND    hold jump.land_bend for jump.land_time (soft: the hip spring), then rise to standing
+// Each step is reported on ~/state ("BALANCING: jump: ...") with the flight time and height.
 // Power: service ~/power (std_srvs/SetBool). ~/park (std_srvs/Trigger): wheels off, legs fold to
 // rest_bend, PARK (for a restart: then start_low.py puts it back on the floor).
 // Power: start_powered: false starts OFF, like a robot
@@ -60,6 +70,7 @@ public:
 
 private:
   enum class Mode { WAITING, BALANCING, FALLEN, OFF, PARK, LIFTED };
+  enum class Jump { NONE, CROUCH, PUSH, FLIGHT, LAND };
   struct Command { double speed = 0.0, yaw_rate = 0.0; unsigned long seq = 0; };
 
   void set_mode(Mode mode, const std::string & why);
@@ -83,6 +94,16 @@ private:
   bool start_powered_ = true;
   std::atomic<int> power_request_{-1};   // -1 none, 0 off, 1 on, 2 park (from the service threads)
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr park_srv_;
+  // jump
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr jump_srv_;
+  std::atomic<bool> jump_request_{false};
+  Jump jump_ = Jump::NONE;
+  double jump_time_ = 0.0, flight_start_ = 0.0, jump_clock_ = 0.0, free_fall_ = 0.0;
+  bool land_armed_ = false;
+  double jump_crouch_bend_ = 1.2, jump_crouch_rate_ = 3.0, jump_push_target_ = -0.4, jump_push_end_ = 0.05,
+    jump_push_timeout_ = 0.5, jump_tuck_bend_ = 0.6, jump_tuck_time_ = 0.06, jump_land_bend_ = 0.3,
+    jump_touch_error_ = 0.15, jump_flight_timeout_ = 1.0, jump_land_time_ = 0.5;
+  void report(const std::string & text);
   rclcpp::Service<std_srvs::srv::SetBool>::SharedPtr power_srv_;
   // live tuning: ros2 param set checks the value (check_param), then update() reloads
   std::atomic<bool> params_dirty_{false};

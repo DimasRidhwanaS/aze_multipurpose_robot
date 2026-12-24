@@ -6,6 +6,7 @@
   W / Up      forward          A / Left    turn left
   S / Down    backward         D / Right   turn right
   Space       stop now         (keys combine: W + A = forward while turning left)
+  J           jump             (balance controller, MuJoCo: only while standing)
 Let go and it stops (at the robot's own acceleration limit). The window must have the focus:
 its border turns grey when it doesn't, click it to drive again.
 
@@ -17,6 +18,7 @@ import argparse
 import rclpy
 import tkinter as tk
 from geometry_msgs.msg import TwistStamped
+from std_srvs.srv import Trigger
 from tkinter import ttk
 
 KEYS = {   # keysym -> (forward, turn)
@@ -33,6 +35,7 @@ class Drive:
         rclpy.init()
         self.node = rclpy.create_node('drive_window')
         self.pub = self.node.create_publisher(TwistStamped, topic, 10)
+        self.jump_cli = self.node.create_client(Trigger, '/balance_controller/jump')
         self.held, self.release_jobs = set(), {}
         self.stop_ticks = 0
 
@@ -40,7 +43,7 @@ class Drive:
         self.root.title('Drive')
         self.frame = tk.Frame(self.root, highlightthickness=4, highlightbackground='#888', padx=10, pady=8)
         self.frame.pack(fill='both', expand=True)
-        ttk.Label(self.frame, text='Hold W A S D or the arrow keys.  Space = stop.',
+        ttk.Label(self.frame, text='Hold W A S D or the arrow keys.  Space = stop.  J = jump.',
                   font=('TkDefaultFont', 11, 'bold')).grid(row=0, column=0, columnspan=3, sticky='w')
         self.speed = tk.DoubleVar(value=speed)
         self.turn = tk.DoubleVar(value=turn)
@@ -71,6 +74,13 @@ class Drive:
 
     def press(self, event):
         k = self.key(event)
+        if k == 'j':
+            if self.jump_cli.service_is_ready():
+                self.jump_cli.call_async(Trigger.Request())
+                self.cmd.configure(text='jump!')
+            else:
+                self.cmd.configure(text='no jump here (needs the balance controller, MuJoCo)')
+            return
         if k == 'space':
             self.held.clear()
             self.stop_ticks = int(STOP_FOR * RATE)

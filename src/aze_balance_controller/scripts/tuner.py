@@ -8,6 +8,7 @@ to type an exact value, grouped Tilt / Speed / Yaw / Limits / Legs. Refused valu
 range, or failing the controller's checks) are shown in red with the reason, and the slider
 jumps back.
   Power on / Power off   the robot's power switch (/balance_controller/power)
+  Jump       jump from standing (/balance_controller/jump); the state line shows how high
   Restart    back to how a launch starts: wheels off, legs folded, resting on its pegs, off
              (/balance_controller/park, then start_low.py puts it back on the floor). Gains stay.
   Reset      puts every gain back to what it was when the window opened
@@ -33,6 +34,8 @@ GROUPS = [   # (title, name prefix or exact names)
     ('Limits', ['max_wheel_torque', 'max_speed', 'max_yaw_rate', 'max_accel', 'cmd_vel_timeout',
                 'fall_angle', 'rearm_angle', 'rearm_rate', 'rearm_time']),
     ('Legs', ['legs.']),
+    ('Jump', ['jump.']),
+    ('Lifted', ['lift.']),
 ]
 
 
@@ -46,6 +49,7 @@ class Ros:
                     ((ListParameters, 'list_parameters'), (DescribeParameters, 'describe_parameters'),
                      (GetParameters, 'get_parameters'), (SetParameters, 'set_parameters'),
                      (SetBool, 'power'), (Trigger, 'park'))}
+        self.jump_cli = self.node.create_client(Trigger, f'{CTRL}/jump')
         self.state = ''
         self.node.create_subscription(String, f'{CTRL}/state', self.on_state,
                                       QoSProfile(depth=5, durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -165,6 +169,10 @@ class App:
     def poll(self):
         self.ros.spin()
         st = self.ros.state or '?'
+        if 'landed' in st:
+            self.last_jump = st.split('jump: ', 1)[-1]
+        if getattr(self, 'last_jump', ''):
+            st += f'     (last jump: {self.last_jump})'
         colour = '#060' if st.startswith('BALANCING') else '#c00' if st.startswith('FALLEN') else '#333'
         self.state.configure(text=f'state: {st}', foreground=colour)
         self.root.after(100, self.poll)
@@ -172,6 +180,14 @@ class App:
     def power(self, on):
         res = self.ros.call(SetBool, SetBool.Request(data=on))
         self.status(res.message if res else 'controller not answering', error=res is None)
+
+    def jump(self):
+        cli = self.ros.jump_cli
+        if not cli.wait_for_service(timeout_sec=2.0):
+            self.status('controller not answering', error=True)
+            return
+        cli.call_async(Trigger.Request())
+        self.status('Jump!')
 
     def restart(self):
         res = self.ros.call(Trigger, Trigger.Request())
@@ -210,6 +226,7 @@ class App:
         ttk.Button(buttons, text='Power on', command=lambda: self.power(True)).pack(side='left')
         ttk.Button(buttons, text='Power off', command=lambda: self.power(False)).pack(side='left', padx=6)
         ttk.Button(buttons, text='Restart', command=self.restart).pack(side='left')
+        ttk.Button(buttons, text='Jump', command=self.jump).pack(side='left', padx=6)
         ttk.Separator(buttons, orient='vertical').pack(side='left', fill='y', padx=10)
         ttk.Button(buttons, text='Reset gains', command=self.reset).pack(side='left')
         ttk.Button(buttons, text='Copy YAML', command=self.copy_yaml).pack(side='left', padx=6)
